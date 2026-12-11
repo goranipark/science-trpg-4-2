@@ -59,28 +59,28 @@ const SCENARIO = {
   chapters: {
     1: {
       title: "밤하늘 언덕", emoji: "🌙", crystal: "달의 크리스털", gem: "assets/img/gem1.webp",
-      color: "#6366f1", bg: "assets/bg/bg_ch1.webp",
+      color: "#3e4a8f", bg: "assets/bg/bg_ch1.webp",
       start: "1-1", hubPos: { x: 50, y: 18 },
       jobLine: "천문 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 달의 크리스털 획득!"
     },
     2: {
       title: "생태 숲", emoji: "🌿", crystal: "숲의 크리스털", gem: "assets/img/gem2.webp",
-      color: "#16a34a", bg: "assets/bg/bg_ch2.webp",
+      color: "#3b7d45", bg: "assets/bg/bg_ch2.webp",
       start: "2-1", hubPos: { x: 18, y: 50 },
       jobLine: "생태 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 숲의 크리스털 획득!"
     },
     3: {
       title: "기체 연구소", emoji: "💨", crystal: "바람의 크리스털", gem: "assets/img/gem3.webp",
-      color: "#0ea5e9", bg: "assets/bg/bg_ch3.webp",
+      color: "#2f6aa8", bg: "assets/bg/bg_ch3.webp",
       start: "3-1", hubPos: { x: 82, y: 50 },
       jobLine: "기체 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 바람의 크리스털 획득!"
     },
     4: {
       title: "바닷가 마을", emoji: "🌊", crystal: "기후의 크리스털", gem: "assets/img/gem4.webp",
-      color: "#0891b2", bg: "assets/bg/bg_ch4.webp",
+      color: "#2c6e7a", bg: "assets/bg/bg_ch4.webp",
       start: "4-0", hubPos: { x: 50, y: 82 },
       jobLine: "기후 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 기후의 크리스털 획득!",
