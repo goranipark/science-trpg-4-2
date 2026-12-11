@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- 수업용이라 검색 엔진에 나오지 않게 한다 -->
 <meta name="robots" content="noindex, nofollow">
-<title>황지 마을을 구하라</title>
+<title>마을을 구하라 — 4학년 2학기 과학 복습</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
 <style>
@@ -20,6 +20,7 @@
   --hud: rgba(15, 23, 42, 0.6);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 html, body { width: 100%; height: 100%; overflow: hidden; }
 body {
   font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif;
@@ -395,6 +396,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .panel .nick { text-align: center; font-size: 20px; color: #475569; margin: 4px 0 8px; }
 .panel .err { min-height: 28px; text-align: center; font-size: 20px; color: var(--bad); font-weight: 700; margin-bottom: 8px; }
 .panel .muted { color: #64748b; font-size: 20px; }
+.panel .credit { margin: 16px 0 0; font-size: 16px; color: #64748b; }
+.panel .credit a { color: inherit; }
 .code-input { display: block; width: 100% !important; text-align: center; letter-spacing: 6px; font-size: 34px !important; font-weight: 700; text-transform: uppercase; }
 .codebox { margin: 6px auto 4px; padding: 10px 16px; border: 3px dashed var(--point); border-radius: 14px; background: #f8fafc; max-width: 420px; }
 .codebox .label { font-size: 18px; color: #475569; }
@@ -461,9 +464,49 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=4"></script>
-<script src="scenario.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="scenario.js?v=5"></script>
 <script>
+// =============================================================
+// 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
+// s = base64url(JSON) : { t: 마을 이름, c: [반 이름…], m: 최대 번호, g: GAS 주소, d: 테스트 단어 해시 }
+// 링크 없이 다시 열어도 같은 설정이 되도록 마지막 설정을 기기에 기억한다.
+// =============================================================
+const BASE_DEBUG_HASH = CONFIG.debugHash;   // 만든 사람의 테스트 단어 (어느 링크에서나 열림)
+function decodeLink(s) {
+  try {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, ch => ch.charCodeAt(0))));
+    const out = {};
+    if (typeof o.t === "string" && /^[가-힣A-Za-z0-9 ]{1,10}$/.test(o.t.trim())) out.townName = o.t.trim();
+    if (Array.isArray(o.c)) {
+      const cs = o.c.map(x => String(x).trim()).filter(x => /^[0-9A-Za-z가-힣 \-]{1,20}$/.test(x));
+      if (cs.length && cs.length <= 20 && new Set(cs).size === cs.length) out.classes = cs;
+    }
+    if (Number.isInteger(o.m) && o.m >= 1 && o.m <= 40) out.maxNumber = o.m;
+    // 리더보드 주소는 구글 Apps Script 웹 앱만 받는다 (엉뚱한 곳으로 기록이 가지 않게)
+    if (typeof o.g === "string" && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.g)) out.gasUrl = o.g;
+    if (typeof o.d === "string" && /^[0-9a-f]{64}$/.test(o.d)) out.debugHash = o.d;
+    return out;
+  } catch (e) { return null; }
+}
+(() => {
+  const q = new URLSearchParams(location.search);
+  let s = q.get("s");
+  try {
+    if (s && decodeLink(s)) localStorage.setItem("hjtrpg-link", s);
+    else if (!s) s = localStorage.getItem("hjtrpg-link");
+  } catch (e) { /* 저장이 막혀 있으면 이번에만 적용 */ }
+  const cfg = s && decodeLink(s);
+  if (cfg) {
+    Object.assign(CONFIG, cfg);
+    // 주소창에 설정을 남겨 새로고침해도 유지
+    if (!q.get("s")) { q.set("s", s); history.replaceState(null, "", "?" + q.toString()); }
+  }
+  CONFIG.title = `${CONFIG.townName} 마을을 구하라`;
+  document.title = CONFIG.title;
+})();
+
 // =============================================================
 // 게임 엔진
 // =============================================================
@@ -505,12 +548,14 @@ const debugHashOf = word => sha256Hex("hjtrpg-debug:" + word);
 // ?debug=교사단어 가 config.js 의 debugHash 와 맞을 때만 테스트 모드
 const DEBUG = (() => {
   const w = new URLSearchParams(location.search).get("debug");
-  return !!(w && CONFIG.debugHash && debugHashOf(w) === CONFIG.debugHash);
+  if (!w) return false;
+  const h = debugHashOf(w);
+  return h === BASE_DEBUG_HASH || (!!CONFIG.debugHash && h === CONFIG.debugHash);
 })();
 // ?makehash=새단어 : 새 교사 단어의 해시를 보여 준다 (config.js 에 붙여 넣기용)
 (() => {
   const w = new URLSearchParams(location.search).get("makehash");
-  if (w) prompt("config.js 의 debugHash 에 붙여 넣을 값", debugHashOf(w));
+  if (w) prompt("테스트 단어 해시 (guide.html 링크 만들기에서는 자동으로 들어감)", debugHashOf(w));
 })();
 let DEBUG_DICE = null;   // 테스트 모드에서 주사위 고정: "win" | "lose" | null
 const TYPE_SPEED = 30;   // 타자 효과: 글자당 ms
@@ -1708,7 +1753,8 @@ function showTitle() {
       <button class="choice ${lastBtn ? "" : "primary"}" id="t-new">🌱 시작하기</button>
       <button class="choice" id="t-code">📝 이어하기 코드 입력</button>
       ${LB_ON ? '<button class="choice" id="t-board">🏆 순위 보기</button>' : ""}
-    </div></div>`;
+    </div>
+    <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <a href="guide.html" target="_blank" rel="noopener">선생님 안내</a></p></div>`;
   if (LB_ON) $("t-board").onclick = () => showBoard(CONFIG.classes[0], null);
   if (lastBtn) $("t-last").onclick = () => showLogin(last);
   $("t-new").onclick = () => showLogin(null);
@@ -1724,7 +1770,7 @@ function showLogin(prefill) {
     <h2>🔑 들어가기</h2>
     <label>반 <select id="l-cls">${clsOpts}</select></label>
     <label>번호 <select id="l-num">${numOpts}</select></label>
-    <label>비밀번호 <input id="l-pin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off"></label>
+    <label${LB_ON ? "" : " hidden"}>비밀번호 <input id="l-pin" type="password" inputmode="numeric" maxlength="4" placeholder="숫자 4자리" autocomplete="off"></label>
     <div class="nick" id="l-nick"></div>
     <div class="err" id="l-err"></div>
     <div class="row">
@@ -1739,6 +1785,7 @@ function showLogin(prefill) {
   pin.onkeydown = e => { if (e.key === "Enter") $("l-go").click(); };
   $("l-back").onclick = showTitle;
   $("l-go").onclick = async () => {
+    if (!LB_ON) return afterLogin(cls.value, Number(num.value));   // 리더보드가 없으면 비밀번호 없이 시작
     if (!/^\d{4}$/.test(pin.value)) { $("l-err").textContent = "비밀번호는 숫자 4자리야. (처음이면 1234)"; return; }
     const c = cls.value, n = Number(num.value), p = pin.value;
     if (!LB_ON) { PIN = p; return afterLogin(c, n); }   // 서버가 없으면 확인 없이 통과
@@ -1756,7 +1803,7 @@ function showLogin(prefill) {
     }
     $("l-err").textContent = lbMessage(r.error);
   };
-  (prefill ? pin : cls).focus();
+  (prefill && LB_ON ? pin : cls).focus();
 }
 
 // 로그인 뒤: 저장된 모험이 있으면 이어서 할지 묻는다

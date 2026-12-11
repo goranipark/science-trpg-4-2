@@ -1,11 +1,11 @@
 /**
- * Code.gs — 「황지 마을을 구하라」 리더보드 서버 (Google Apps Script)
+ * Code.gs — 4학년 2학기 과학 복습 모험 리더보드 서버 (Google Apps Script)
  * -------------------------------------------------------------
  * 설치 방법은 docs/GAS-설정안내.md 를 보세요.
  *
  * 시트 두 개를 씁니다.
  *   [기록]     반·번호마다 한 줄. 최고 점수만 남깁니다.
- *   [비밀번호] 반·번호마다 한 줄. pinHash 칸이 비어 있으면 비밀번호는 1234 입니다.
+ *   [비밀번호] 비밀번호를 바꾼 학생만 한 줄. 줄이 없거나 pinHash 칸이 비면 비밀번호는 1234 입니다.
  *              학생이 비밀번호를 잊으면 그 학생의 pinHash 칸을 지우세요 → 1234 로 초기화.
  *
  * 게임(index.html)은 POST 로 JSON 을 보냅니다.
@@ -17,9 +17,10 @@
  * 브라우저 주소창 확인용: 웹 앱 주소?action=ping  /  ?action=top&class=hjes41
  */
 
-// ===================== 설정 (config.js 와 맞추기) =====================
-const CLASSES = ["hjes41", "hjes42", "hjes43", "hjes44", "hjes45", "hjes46"];
-const MAX_NUMBER = 30;
+// ===================== 설정 =====================
+// 반 이름은 게임 링크에서 정한다. 서버는 형식(한글·영문·숫자·공백·-, 20자까지)만 검사한다.
+const CLASS_PATTERN = /^[0-9A-Za-z가-힣 \-]{1,20}$/;
+const MAX_NUMBER = 40;
 const MAX_SCORE = 300;
 const DEFAULT_PIN = "1234";
 const ENDINGS = ["다시 푸르러진 마을", "회복 중인 마을", "아직 갈 길이 먼 마을"];
@@ -46,13 +47,10 @@ function setup() {
   if (sc.getLastRow() === 0) sc.appendRow(SCORE_HEADERS);
   sc.setFrozenRows(1);
 
+  // 비밀번호 줄은 학생이 처음 비밀번호를 바꿀 때 생긴다 (줄이 없으면 비밀번호는 1234)
   let pn = ss.getSheetByName(SHEET_PINS);
   if (!pn) pn = ss.insertSheet(SHEET_PINS);
-  if (pn.getLastRow() === 0) {
-    const rows = [PIN_HEADERS];
-    CLASSES.forEach(c => { for (let n = 1; n <= MAX_NUMBER; n++) rows.push([c, n, "", ""]); });
-    pn.getRange(1, 1, rows.length, PIN_HEADERS.length).setValues(rows);
-  }
+  if (pn.getLastRow() === 0) pn.appendRow(PIN_HEADERS);
   pn.setFrozenRows(1);
 
   // 비밀번호를 섞을 때 쓰는 비밀 값 (처음 한 번만 만들고 바꾸지 않음)
@@ -74,7 +72,7 @@ function book_() {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action === "top") return json(top(p));
-  return json({ ok: true, app: "황지 마을 리더보드" });
+  return json({ ok: true, app: "과학 모험 리더보드" });
 }
 
 function doPost(e) {
@@ -99,7 +97,7 @@ function json(obj) {
 // ===================== 비밀번호 =====================
 function validStudent(d) {
   const n = Number(d.number);
-  return CLASSES.indexOf(String(d["class"])) >= 0 && Number.isInteger(n) && n >= 1 && n <= MAX_NUMBER;
+  return CLASS_PATTERN.test(String(d["class"] || "")) && Number.isInteger(n) && n >= 1 && n <= MAX_NUMBER;
 }
 function hashPin(cls, num, pin) {
   const secret = PropertiesService.getScriptProperties().getProperty("SECRET") || "";
@@ -203,7 +201,7 @@ function submit(d) {
 // 점수 내림차순, 같으면 먼저 등록한 학생이 위
 function top(d) {
   const cls = String(d["class"] || "");
-  if (CLASSES.indexOf(cls) < 0) return { ok: false, error: "class" };
+  if (!CLASS_PATTERN.test(cls)) return { ok: false, error: "class" };
   const num = Number(d.number) || 0;
   const sheet = book_().getSheetByName(SHEET_SCORES);
   const vals = sheet.getDataRange().getValues().slice(1)
