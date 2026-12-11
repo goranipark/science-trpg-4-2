@@ -397,6 +397,7 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .panel .nick { text-align: center; font-size: 20px; color: #475569; margin: 4px 0 8px; }
 .panel .err { min-height: 28px; text-align: center; font-size: 20px; color: var(--bad); font-weight: 700; margin-bottom: 8px; }
 .panel .muted { color: #64748b; font-size: 20px; }
+.panel .note { max-width: 520px; margin: -8px auto 16px; padding: 8px 16px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 20px; line-height: 1.5; }
 .panel .credit { margin: 16px 0 0; font-size: 16px; color: #64748b; }
 .panel .credit a { color: inherit; }
 .code-input { display: block; width: 100% !important; text-align: center; letter-spacing: 6px; font-size: 34px !important; font-weight: 700; text-transform: uppercase; }
@@ -465,8 +466,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=6"></script>
-<script src="scenario.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="scenario.js?v=7"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -1533,6 +1534,19 @@ function lastSave() {
     return loadSave(cls, Number(num));
   } catch (e) { return null; }
 }
+// 지금 반 목록에 없는 반의 저장이 이 기기에 있는지 (다른 반 링크로 하던 모험)
+function hasOtherLinkSave() {
+  try {
+    const pre = SAVE_PREFIX + "save:";
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(pre)) continue;
+      const cls = k.slice(pre.length).replace(/:\d+$/, "");
+      if (!CONFIG.classes.includes(cls)) return true;
+    }
+  } catch (e) {}
+  return false;
+}
 function clearSave(cls, num) {
   try { localStorage.removeItem(saveKey(cls, num)); } catch (e) {}
 }
@@ -1743,12 +1757,16 @@ function showTitle() {
   S = newState(); S.chapter = null; S.classCode = null; PIN = null;
   setBackground(SCENARIO.hub.bg, "#2b6f9e");
   renderHud();
-  const last = lastSave();
+  const last0 = lastSave();
+  const last = last0 && CONFIG.classes.includes(last0.classCode) ? last0 : null;   // 다른 반 링크의 저장은 숨김
+  const otherNote = hasOtherLinkSave()
+    ? '<p class="note">이 크롬북에 다른 반 링크로 하던 모험이 있어. 선생님이 준 반 링크(QR)로 들어오면 이어서 할 수 있어.</p>' : "";
   const lastBtn = last && last.sceneId !== "@ending"
     ? `<button class="choice primary" id="t-last">▶ 이어서 하기<small>${escapeHtml(last.classCode)} ${last.number}번 · ${escapeHtml(nickname(last.classCode, last.number))}</small></button>` : "";
   elStage.innerHTML = `<div class="panel">
     <h1>${escapeHtml(CONFIG.title)}</h1>
     <p>4학년 2학기 과학 복습 모험</p>
+    ${otherNote}
     <div class="menu-col">
       ${lastBtn}
       <button class="choice ${lastBtn ? "" : "primary"}" id="t-new">🌱 시작하기</button>

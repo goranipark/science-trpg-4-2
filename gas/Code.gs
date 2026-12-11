@@ -14,7 +14,7 @@
  *   { action: "submit",    class, number, pin, nickname, job, score, recovery, ending,
  *                          ch1, ch2, ch3, ch4, route, playMinutes }
  *   { action: "top",       class, number? }      ← 반별 상위 10명 (+ 내 순위)
- * 브라우저 주소창 확인용: 웹 앱 주소?action=ping  /  ?action=top&class=hjes41
+ * 브라우저 주소창 확인용: 웹 앱 주소?action=ping  /  ?action=top&class=4학년 1반
  */
 
 // ===================== 설정 =====================
