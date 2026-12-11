@@ -9,7 +9,7 @@
 - 크롬북 가로 1366×768 기준, 최소 1024×600까지 깨지지 않게
 - 스크롤 없는 한 화면 구성
 - 본문 글자 20px 이상, 선택지 버튼 22px · 높이 56px 이상 (4학년 가독성)
-- 폰트: Pretendard 또는 Noto Sans KR (CDN), 제목만 둥근 글꼴(예: Jua) 허용
+- 폰트: Pretendard 또는 Noto Sans KR (CDN), 제목·이름·결과 문구는 명조 Hahmlet(구글 폰트, 600·700). 본문은 Pretendard
 
 ---
 
