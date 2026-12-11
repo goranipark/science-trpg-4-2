@@ -28,15 +28,26 @@ const TOP_N = 10;
 const MAX_TRIES = 5;        // 비밀번호를 이만큼 틀리면
 const LOCK_SECONDS = 600;   // 이 시간(초) 동안 잠금
 
+// 시트 주소. 시트의 [확장 프로그램 → Apps Script]로 만들었으면 비워 두세요.
+// script.google.com 에서 따로 만든 스크립트라면 시트 주소(https://docs.google.com/spreadsheets/d/…)를 통째로 붙여 넣으세요.
+const SHEET_URL = "";
+
 const SHEET_SCORES = "기록";
 const SHEET_PINS = "비밀번호";
 const SCORE_HEADERS = ["timestamp", "class", "number", "nickname", "job", "score", "recovery",
   "ending", "ch1", "ch2", "ch3", "ch4", "route", "playMinutes"];
 const PIN_HEADERS = ["class", "number", "pinHash", "changedAt"];
 
+// 기록용 스프레드시트 열기 (시트에 붙은 스크립트면 그 시트, 아니면 SHEET_URL)
+function book() {
+  const ss = SHEET_URL ? SpreadsheetApp.openByUrl(SHEET_URL) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error("시트를 찾을 수 없습니다. 시트의 [확장 프로그램 → Apps Script]에서 만들거나, Code.gs 위쪽 SHEET_URL 에 시트 주소를 넣으세요.");
+  return ss;
+}
+
 // ===================== 처음 한 번 실행: 시트 만들기 =====================
 function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book();
   let sc = ss.getSheetByName(SHEET_SCORES);
   if (!sc) sc = ss.insertSheet(SHEET_SCORES);
   if (sc.getLastRow() === 0) sc.appendRow(SCORE_HEADERS);
@@ -110,7 +121,7 @@ function checkPin(d) {
   const tries = Number(cache.get(key) || 0);
   if (tries >= MAX_TRIES) return { ok: false, error: "locked" };
 
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PINS);
+  const sheet = book().getSheetByName(SHEET_PINS);
   const r = pinRow(sheet, cls, num);
   const stored = r ? r.hash : "";
   const good = /^\d{4}$/.test(pin) && (stored ? stored === hashPin(cls, num, pin) : pin === DEFAULT_PIN);
@@ -170,7 +181,7 @@ function submit(d) {
   lock.waitLock(10000);
   let best = false;
   try {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SCORES);
+    const sheet = book().getSheetByName(SHEET_SCORES);
     const vals = sheet.getDataRange().getValues();
     let at = 0;
     for (let i = 1; i < vals.length; i++) {
@@ -192,7 +203,7 @@ function top(d) {
   const cls = String(d["class"] || "");
   if (CLASSES.indexOf(cls) < 0) return { ok: false, error: "class" };
   const num = Number(d.number) || 0;
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SCORES);
+  const sheet = book().getSheetByName(SHEET_SCORES);
   const vals = sheet.getDataRange().getValues().slice(1)
     .filter(r => String(r[1]) === cls && r[5] !== "")
     .sort((a, b) => (Number(b[5]) - Number(a[5])) || (new Date(a[0]) - new Date(b[0])));
