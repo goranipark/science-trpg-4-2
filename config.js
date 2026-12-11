@@ -16,7 +16,7 @@ const CONFIG = {
   maxNumber: 30,
 
   // 리더보드 Google Apps Script 웹 앱 주소. 비어 있으면 로컬 저장만 한다.
-  gasUrl: "",
+  gasUrl: "https://script.google.com/macros/s/AKfycbz1mH3Fc9FEAdDzL5bTifIoQh5l-7qfROVDmans2vgvbHe853JNh6hQ_IEdFkcb_ZQj/exec",
 
   // 교사 테스트 모드: 주소 끝에 ?debug=교사단어 를 붙이면 열린다 (정답 ★ 표시, 장 바로가기).
   // 단어는 적지 않고 해시만 둔다. 단어를 바꾸려면 게임 주소 끝에 ?makehash=새단어 를 붙여 열고,
