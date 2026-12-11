@@ -38,6 +38,10 @@ const SCENARIO = {
     "문지기 부엉이": "🦉",
     "촌장": "👴"
   },
+  // 대화창 왼쪽 위에 띄우는 초상화 (없으면 이모지만)
+  portraits: {
+    "퐁": "assets/img/pong.webp"
+  },
 
   // ---------- 직업 (프롤로그 선택) ----------
   // bonusChapter: 그 장에 들어갈 때 탐사 노트 +1
@@ -54,28 +58,28 @@ const SCENARIO = {
   // hubPos: 허브 지도 위 버튼 위치 (% 단위)
   chapters: {
     1: {
-      title: "밤하늘 언덕", emoji: "🌙", crystal: "달의 크리스털",
+      title: "밤하늘 언덕", emoji: "🌙", crystal: "달의 크리스털", gem: "assets/img/gem1.webp",
       color: "#6366f1", bg: "assets/bg/bg_ch1.webp",
       start: "1-1", hubPos: { x: 50, y: 18 },
       jobLine: "천문 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 달의 크리스털 획득!"
     },
     2: {
-      title: "생태 숲", emoji: "🌿", crystal: "숲의 크리스털",
+      title: "생태 숲", emoji: "🌿", crystal: "숲의 크리스털", gem: "assets/img/gem2.webp",
       color: "#16a34a", bg: "assets/bg/bg_ch2.webp",
       start: "2-1", hubPos: { x: 18, y: 50 },
       jobLine: "생태 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 숲의 크리스털 획득!"
     },
     3: {
-      title: "기체 연구소", emoji: "💨", crystal: "바람의 크리스털",
+      title: "기체 연구소", emoji: "💨", crystal: "바람의 크리스털", gem: "assets/img/gem3.webp",
       color: "#0ea5e9", bg: "assets/bg/bg_ch3.webp",
       start: "3-1", hubPos: { x: 82, y: 50 },
       jobLine: "기체 탐험가인 너라면 이 정도는 쉽지!",
       clearText: "🎉 바람의 크리스털 획득!"
     },
     4: {
-      title: "바닷가 마을", emoji: "🌊", crystal: "기후의 크리스털",
+      title: "바닷가 마을", emoji: "🌊", crystal: "기후의 크리스털", gem: "assets/img/gem4.webp",
       color: "#0891b2", bg: "assets/bg/bg_ch4.webp",
       start: "4-0", hubPos: { x: 50, y: 82 },
       jobLine: "기후 탐험가인 너라면 이 정도는 쉽지!",
@@ -230,7 +234,7 @@ const SCENARIO = {
     // --- 1장 관문: 먹구름 괴물 ---
     "1-X": {
       chapter: 1, kind: "boss", speaker: "퐁", place: "관문",
-      boss: { name: "먹구름 괴물", emoji: "👾", hp: 100 },
+      boss: { name: "먹구름 괴물", emoji: "👾", img: "assets/img/boss1.webp", hp: 100 },
       text: "먹구름 괴물이 밤하늘을 가리고 있어! 문제를 맞힐 때마다 공격할 수 있어.",
       questions: [
         {
@@ -365,7 +369,7 @@ const SCENARIO = {
     // --- 2장 관문: 쓰레기 골렘 ---
     "2-X": {
       chapter: 2, kind: "boss", speaker: "퐁", place: "관문",
-      boss: { name: "쓰레기 골렘", emoji: "🗑️", hp: 100 },
+      boss: { name: "쓰레기 골렘", emoji: "🗑️", img: "assets/img/boss2.webp", hp: 100 },
       text: "숲 끝에 쓰레기로 뭉친 골렘이 길을 막고 있어!",
       questions: [
         {
@@ -500,7 +504,7 @@ const SCENARIO = {
     // --- 3장 관문: 찌그러진 기계 골렘 ---
     "3-X": {
       chapter: 3, kind: "boss", speaker: "퐁", place: "관문",
-      boss: { name: "찌그러진 기계 골렘", emoji: "🤖", hp: 100 },
+      boss: { name: "찌그러진 기계 골렘", emoji: "🤖", img: "assets/img/boss3.webp", hp: 100 },
       text: "온도와 압력으로 움직이는 기계 골렘이 나타났어!",
       questions: [
         {
@@ -683,7 +687,7 @@ const SCENARIO = {
     // --- 4장 최종 보스: 기후 위기 드래곤 ---
     "4-X": {
       chapter: 4, kind: "boss", speaker: "퐁", place: "최종 보스",
-      boss: { name: "기후 위기 드래곤", emoji: "🐉", hp: 100 },
+      boss: { name: "기후 위기 드래곤", emoji: "🐉", img: "assets/img/boss4.webp", hp: 100 },
       text: "하늘을 뒤덮은 기후 위기 드래곤! 지금까지 모은 크리스털의 힘으로 맞서자!",
       questions: [
         {

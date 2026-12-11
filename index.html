@@ -58,6 +58,15 @@ button { font-family: inherit; cursor: pointer; }
 }
 /* 보기가 세로로 쌓여 무대가 좁아져도 넘치지 않게 화면 높이에 맞춰 줄어듦 */
 #stage .boss-emoji { font-size: clamp(60px, 16vh, 160px); line-height: 1; filter: drop-shadow(0 8px 16px rgba(0,0,0,.4)); }
+#stage .boss-emoji img { display: block; height: clamp(90px, 30vh, 250px); width: auto; }
+/* 크리스털 그림 (없으면 💎 글자로 대체) */
+img.gem { height: 1.15em; width: auto; vertical-align: -0.2em; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
+img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: drop-shadow(0 4px 14px rgba(125,211,252,.8)); }
+/* 퐁 초상화: 대화창 왼쪽 위에 걸쳐 앉는다 */
+#portrait { position: absolute; left: 44px; bottom: calc(100% - 22px); height: clamp(60px, 13vh, 100px); width: auto;
+  pointer-events: none; z-index: 3; filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); animation: portraitIn .25s ease-out; }
+@keyframes portraitIn { from { transform: translateY(8px); opacity: 0; } }
+#dialog.has-portrait .who { padding-left: calc(clamp(60px, 13vh, 100px) + 4px); min-height: 26px; }
 /* 보스: 위에 이름 + HP 바 한 줄, 아래 이모지 (낮은 화면에서도 들어가게 한 줄로 묶음) */
 #stage .boss-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #stage .boss-top {
@@ -297,6 +306,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 .region .em { font-size: 40px; line-height: 1; }
 .region .badge { font-size: 26px; }
+.region .badge img.gem { height: 34px; }
 .region:hover:not(.locked):not(.done) { transform: translate(-50%, -54%); }
 .region:active:not(.locked):not(.done) { transform: translate(-50%, -48%); box-shadow: 0 2px 0 rgba(0,0,0,.25); }
 .region.open { animation: bob 2.4s ease-in-out infinite; }
@@ -444,6 +454,7 @@ button { font-family: inherit; cursor: pointer; }
   <div id="debug-bar"></div>
   <div id="stage"></div>
   <div id="bottom">
+    <img id="portrait" alt="" hidden>
     <div id="dialog" hidden></div>
     <div id="choices"></div>
     <div id="actions"></div>
@@ -453,8 +464,8 @@ button { font-family: inherit; cursor: pointer; }
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=1"></script>
-<script src="scenario.js?v=1"></script>
+<script src="config.js?v=2"></script>
+<script src="scenario.js?v=2"></script>
 <script>
 // =============================================================
 // 게임 엔진
@@ -610,6 +621,13 @@ function shuffle(arr) {
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// 장 크리스털 그림. 그림이 없거나 못 불러오면 💎 글자
+function gemHtml(ch, cls = "") {
+  const c = SCENARIO.chapters[ch];
+  if (!c || !c.gem) return "💎";
+  return `<img class="gem ${cls}" src="${c.gem}" alt="💎" onerror="this.replaceWith('💎')">`;
+}
+
 // ---------- HUD ----------
 function renderHud() {
   const hud = $("hud");
@@ -617,7 +635,7 @@ function renderHud() {
   $("hud-hp").textContent = "❤️".repeat(S.hp) + "🤍".repeat(Math.max(0, 5 - S.hp));
   $("hud-rec").textContent = `🌱 ${recovery()}%`;
   $("hud-note").textContent = `📒×${S.notes}`;
-  $("hud-crystal").textContent = [1, 2, 3, 4].map(c => S.cleared.includes(c) ? "💎" : "○").join("");
+  $("hud-crystal").innerHTML = Object.keys(SCENARIO.chapters).map(Number).map(c => S.cleared.includes(c) ? gemHtml(c) : "○").join("");
   const ch = SCENARIO.chapters[S.chapter];
   $("hud-chap").textContent = ch ? `${ch.emoji} ${ch.title}` : "";
 }
@@ -646,6 +664,7 @@ function setChapter(ch) {
 
 // ---------- 화면 비우기 ----------
 function clearUI() {
+  $("portrait").hidden = true;
   elApp.querySelectorAll(".end-bg, .rain").forEach(e => e.remove());   // 엔딩 배경·비
   elStage.innerHTML = "";
   elDialog.hidden = true; elDialog.className = ""; elDialog.innerHTML = "";
@@ -677,7 +696,11 @@ elStage.addEventListener("click", () => { if (skipTyping) skipTyping(); });
 function say(speaker, text, opts = {}) {
   elDialog.hidden = false;
   elDialog.className = "";
-  const emoji = SCENARIO.speakers[speaker] || "";
+  const portrait = (SCENARIO.portraits || {})[speaker];
+  const elP = $("portrait");
+  if (portrait) { if (elP.getAttribute("src") !== portrait) elP.src = portrait; elP.hidden = false; elDialog.classList.add("has-portrait"); }
+  else elP.hidden = true;
+  const emoji = portrait ? "" : (SCENARIO.speakers[speaker] || "");
   const place = opts.place ? `<span class="place">· ${escapeHtml(opts.place)}</span>` : "";
   const tag = opts.tag ? `<span class="tag">${escapeHtml(opts.tag)}</span>` : "";
   elDialog.innerHTML = `<div class="who">${emoji} ${escapeHtml(speaker)}${place}${tag}</div><div class="text"></div>`;
@@ -1033,7 +1056,9 @@ function drawBoss(boss, max) {
   elStage.innerHTML = `<div class="boss-wrap">
     <div class="boss-top"><span class="boss-name">${escapeHtml(boss.name)}</span>
       <div class="hp"><div class="fill" style="width:100%"></div><div class="ticks">${"<i></i>".repeat(max)}</div></div></div>
-    <div class="boss-emoji">${boss.emoji}</div></div>`;
+    <div class="boss-emoji">${boss.img
+      ? `<img src="${boss.img}" alt="${escapeHtml(boss.name)}" onerror="this.replaceWith(${escapeHtml(JSON.stringify(boss.emoji))})">`
+      : boss.emoji}</div></div>`;
 }
 function setBossHp(hp, max) {
   const fill = elStage.querySelector(".hp .fill");
@@ -1097,7 +1122,7 @@ async function runBoss(sc) {
 
   // 최후의 일격 → 격파 (게임오버 없음)
   const g = GEN;
-  elChoices.innerHTML = ""; elActions.innerHTML = ""; elDialog.hidden = true;
+  elChoices.innerHTML = ""; elActions.innerHTML = ""; elDialog.hidden = true; $("portrait").hidden = true;
   const blow = document.createElement("div");
   blow.className = "blow"; blow.textContent = L.finalBlow;
   elStage.appendChild(blow);
@@ -1214,13 +1239,13 @@ function showHub() {
   }).join("");
   const regions = chs.map(ch => {
     const c = SCENARIO.chapters[ch], st = regionState(ch);
-    const badge = st === "done" ? "💎" : st === "locked" ? "🔒" : "";
+    const badge = st === "done" ? gemHtml(ch) : st === "locked" ? "🔒" : "";
     const cls = `region ${st}${justUnlocked && ch === finale ? " unlocked" : ""}`;
     return `<button class="${cls}" data-ch="${ch}" style="left:${c.hubPos.x}%;top:${c.hubPos.y}%;--c:${c.color}"
       aria-label="${escapeHtml(c.title)}${st === "done" ? " (클리어)" : st === "locked" ? " (잠김)" : ""}">
       <span class="em">${c.emoji}</span>${escapeHtml(c.title)}<span class="badge">${badge}</span></button>`;
   }).join("");
-  const gems = chs.map(ch => S.cleared.includes(ch) ? "💎" : "○").join("");
+  const gems = chs.map(ch => S.cleared.includes(ch) ? gemHtml(ch) : "○").join("");
   elStage.innerHTML = `<div class="map">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
     <div class="pond" style="left:${H.pos.x}%;top:${H.pos.y}%">
@@ -1244,7 +1269,7 @@ async function showClear() {
   if (!S.cleared.includes(ch)) S.cleared.push(ch);
   S.sceneId = "@clear"; save();
   clearUI(); renderHud();
-  elStage.innerHTML = `<div class="panel"><h1>💎</h1><h2>${escapeHtml(c.clearText)}</h2>
+  elStage.innerHTML = `<div class="panel"><h1>${gemHtml(ch, "big")}</h1><h2>${escapeHtml(c.clearText)}</h2>
     <p>이번 장 정답 ${S.correct[ch]} / ${chapterQuestionCount(ch)} · 마을 회복도 ${recovery()}%</p>
     ${codeBoxHtml()}</div>`;
   await waitNext("🗺️ 지도로 돌아가기");
@@ -1285,7 +1310,7 @@ async function showEnding(opts = {}) {
     const d = "min(30vw, 300px)", h = "min(22vh, 160px)";
     const pos = [[`-${d}`, `-${h}`], [d, `-${h}`], [`-${d}`, h], [d, h]];
     elStage.innerHTML = `<div class="gather">${pos.map(([x, y], i) =>
-      `<span style="--x:${x};--y:${y};animation-delay:${i * .12}s">💎</span>`).join("")}</div>`;
+      `<span style="--x:${x};--y:${y};animation-delay:${i * .12}s">${gemHtml(i + 1, "big")}</span>`).join("")}</div>`;
     say("퐁", SCENARIO.endingCommon);
     await wait(2100);
     if (g !== GEN) return;
