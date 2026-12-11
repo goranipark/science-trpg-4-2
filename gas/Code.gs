@@ -65,6 +65,8 @@ function setup() {
   // 비밀번호를 섞을 때 쓰는 비밀 값 (처음 한 번만 만들고 바꾸지 않음)
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty("SECRET")) props.setProperty("SECRET", Utilities.getUuid() + Utilities.getUuid());
+  // 어느 시트에 만들었는지 실행 로그에 남김
+  Logger.log("설정 완료: " + ss.getName() + " → " + ss.getUrl());
   return "설정 완료";
 }
 
