@@ -398,6 +398,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .panel .err { min-height: 28px; text-align: center; font-size: 20px; color: var(--bad); font-weight: 700; margin-bottom: 8px; }
 .panel .muted { color: #64748b; font-size: 20px; }
 .panel .note { max-width: 520px; margin: -8px auto 16px; padding: 8px 16px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 20px; line-height: 1.5; }
+.panel .snd-line { margin: 12px auto 0; display: block; min-height: 40px; padding: 4px 16px; border: 0; border-radius: 12px; background: transparent; color: var(--muted, #64748b); font-size: 18px; cursor: pointer; }
+.panel .snd-line:hover { background: rgba(15,23,42,.06); }
 .panel .credit { margin: 16px 0 0; font-size: 16px; color: #64748b; }
 .panel .credit a { color: inherit; }
 .code-input { display: block; width: 100% !important; text-align: center; letter-spacing: 6px; font-size: 34px !important; font-weight: 700; text-transform: uppercase; }
@@ -405,6 +407,7 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .codebox .label { font-size: 18px; color: #475569; }
 .codebox .code { font-size: 40px; font-weight: 700; letter-spacing: 6px; color: var(--ink); -webkit-user-select: all; user-select: all; }
 /* HUD 메뉴 버튼 */
+#hud-snd { width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px; background: transparent; font-size: 20px; line-height: 1; }
 #hud-menu {
   width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px;
   background: transparent; color: #fff; font-size: 26px; line-height: 1;
@@ -451,6 +454,7 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
     <span id="hud-note"></span>
     <span id="hud-crystal"></span>
     <span class="chap" id="hud-chap"></span>
+    <button id="hud-snd" aria-label="소리 끄기">🔊</button>
     <button id="hud-menu" aria-label="메뉴">≡</button>
   </div>
   <div id="debug-bar"></div>
@@ -466,8 +470,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=7"></script>
-<script src="scenario.js?v=7"></script>
+<script src="config.js?v=8"></script>
+<script src="scenario.js?v=8"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -665,6 +669,464 @@ function shuffle(arr) {
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// =============================================================
+// 소리: 배경 음악 + 효과음
+// 소리 파일 없이 Web Audio 로 그 자리에서 만든다 (외부 라이브러리 없음).
+// 브라우저는 화면을 한 번 누르기 전에는 소리를 못 내므로 첫 클릭 때 켠다.
+// 끄고 켜기는 이 크롬북에 기억한다 (localStorage "hjtrpg-sound").
+// =============================================================
+const SND = (() => {
+  const KEY = "hjtrpg-sound";
+  let on = true;
+  try { on = localStorage.getItem(KEY) !== "off"; } catch (e) {}
+  let ctx = null, master, musicBus, sfxBus, echo, noiseBuf;
+  let want = null;      // 지금 화면에 맞는 곡 이름
+  let track = null;     // 지금 나오는 곡 { name, def, gain, step, next }
+
+  // ---------- 음 이름 → 주파수 ----------
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  function midi(s) {            // "F#5" → 78, "Bb4" → 70
+    const m = /^([A-G])([#b]?)(\d)$/.exec(s);
+    if (!m) return null;
+    return NOTE[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + (Number(m[3]) + 1) * 12;
+  }
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const QUAL = { "": [0, 4, 7], m: [0, 3, 7], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], "7": [0, 4, 7, 10] };
+  function chord(name) {        // "Am7" → { root: 0옥타브 근음의 MIDI 값, iv: [0,3,7,10] }
+    const m = /^([A-G][#b]?)(.*)$/.exec(name);
+    return { root: midi(m[1] + "0"), iv: QUAL[m[2]] || QUAL[""] };
+  }
+  // 가락 글자 → 칸별 음. 한 칸 = 8분음표. "." 은 앞 음을 늘림, "-" 는 쉼, "|" 는 마디 구분(무시)
+  function melody(str) {
+    const toks = str.replace(/\|/g, " ").trim().split(/\s+/);
+    const at = new Array(toks.length).fill(null);
+    let last = null;
+    toks.forEach((t, i) => {
+      if (t === ".") { if (last) last.len++; return; }
+      if (t === "-") { last = null; return; }
+      last = { m: midi(t), len: 1 };
+      at[i] = last;
+    });
+    return at;
+  }
+
+  // =============================================================
+  // 곡 (한 마디 = 8칸). chords: 마디마다 화음
+  //   lead: 가락 / arp: 화음 펼치기(숫자 = 화음 몇 번째 음) / bass: x 근음, o 옥타브 위, 5 다섯째 음
+  //   pad: 마디 내내 깔리는 화음 / drums: 칸마다 x
+  // =============================================================
+  const TRACKS = {
+    // 마을 지도·처음 화면: 포근한 시골 마을
+    hub: { bpm: 92, chords: "C Am F G C Em F G",
+      lead: { inst: "flute", vol: .26, notes:
+        "E5 . G5 . A5 . G5 . | E5 . D5 . C5 . . . | A4 . C5 . D5 . F5 . | E5 . . . D5 . . . | " +
+        "E5 . G5 . C6 . B5 A5 | G5 . E5 . . . D5 . | C5 . D5 . E5 . A5 . | G5 . . . . . . ." },
+      arp: { inst: "pluck", vol: .10, oct: 4, pat: "-0-1-2-1" },
+      bass: { inst: "bass", vol: .34, oct: 2, pat: "x---5---" },
+      pad: { vol: .07, oct: 3 },
+      drums: { shaker: ["--x---x-", .10] } },
+
+    // 1장 밤하늘 언덕: 별이 반짝이는 느리고 꿈같은 밤
+    1: { bpm: 66, chords: "Fmaj7 G Em7 Am7 Dm7 G Fmaj7 Fmaj7",
+      lead: { inst: "bell", vol: .20, notes:
+        "A5 . . . B5 . . . | G5 . . . E5 . . . | F5 . . . A5 . . . | E5 . . . . . . . | " +
+        "C6 . . . B5 . . . | A5 . . . G5 . . . | A5 . . . . . . . | - - - - - - - -" },
+      arp: { inst: "bell", vol: .07, oct: 5, pat: "0-2-3-1-" },
+      bass: { inst: "bass", vol: .26, oct: 2, pat: "x-------" },
+      pad: { vol: .08, oct: 3 } },
+
+    // 2장 생태 숲: 새소리 나는 경쾌한 숲길
+    2: { bpm: 108, chords: "G D Em C G D C D",
+      lead: { inst: "flute", vol: .26, notes:
+        "B4 D5 G5 . F#5 . D5 . | E5 . D5 . B4 . A4 . | G4 B4 E5 . D5 . B4 . | C5 . B4 . A4 . . . | " +
+        "B4 D5 G5 . A5 . B5 . | A5 . F#5 . D5 . . . | E5 . G5 . F#5 . E5 . | D5 . . . F#5 . A5 ." },
+      arp: { inst: "pluck", vol: .11, oct: 4, pat: "01210121" },
+      bass: { inst: "bass", vol: .32, oct: 2, pat: "x--5x-5-" },
+      drums: { wood: ["x--x--x-", .14], shaker: ["--x---x-", .09] } },
+
+    // 3장 기체 연구소: 보글보글 실험실, 통통 튀는 리듬
+    3: { bpm: 116, chords: "Dm Dm Bb C Dm G Bb A",
+      lead: { inst: "square", vol: .11, notes:
+        "D5 - F5 - A5 G5 - F5 | E5 - D5 - C5 - A4 - | D5 - F5 - A5 - C6 - | B5 - A5 - G5 - E5 - | " +
+        "D5 - F5 - A5 G5 - F5 | B5 - A5 - G5 - F5 - | F5 - D5 - Bb4 - D5 - | C#5 - E5 - A5 . . -" },
+      bass: { inst: "sawbass", vol: .20, oct: 2, pat: "x-x-o-x-" },
+      pad: { vol: .05, oct: 3 },
+      drums: { kick: ["x-----x-", .35], hat: ["-x-x-x-x", .05], bubble: ["----x--------x--", .12] } },
+
+    // 4장 바닷가 마을: 파도 소리, 걱정스럽지만 희망이 있는
+    4: { bpm: 80, chords: "Am F C G Am F G G",
+      lead: { inst: "flute", vol: .26, notes:
+        "E5 . . . A5 . G5 . | F5 . E5 . C5 . . . | E5 . G5 . C6 . B5 . | B5 . . . G5 . . . | " +
+        "A5 . . . E5 . C5 . | D5 . E5 . F5 . A5 . | G5 . . . F5 . E5 . | D5 . . . . . . ." },
+      arp: { inst: "pluck", vol: .08, oct: 4, pat: "0-1-2-1-" },
+      bass: { inst: "bass", vol: .30, oct: 2, pat: "x---x---" },
+      pad: { vol: .08, oct: 3 },
+      drums: { wave: ["x---------------", .16] } },
+
+    // 보스전: 빠르고 긴박하게
+    boss: { bpm: 148, chords: "Em Em C D Em Em C B",
+      lead: { inst: "square", vol: .10, notes:
+        "E5 . G5 . F#5 . E5 . | B4 . . . E5 F#5 G5 A5 | G5 . E5 . C5 . E5 . | F#5 . D5 . A4 . . . | " +
+        "E5 . G5 . F#5 . E5 . | B5 . A5 . G5 . F#5 . | G5 . E5 . C5 . G5 . | F#5 . . . D#5 . . ." },
+      arp: { inst: "stab", vol: .06, oct: 4, pat: "x--x--x-", all: true },
+      bass: { inst: "sawbass", vol: .22, oct: 2, pat: "xxxxxxxo" },
+      drums: { kick: ["x---x-x-", .45], snare: ["--x---x-", .22], hat: ["xxxxxxxx", .04] } },
+
+    // 엔딩: 따뜻하게 되살아난 마을
+    ending: { bpm: 80, chords: "F G Em Am F G C C",
+      lead: { inst: "flute", vol: .26, notes:
+        "A5 . . . G5 . . . | G5 . . . E5 . . . | E5 . G5 . B5 . . . | A5 . . . . . . . | " +
+        "A5 . C6 . A5 . F5 . | G5 . A5 . B5 . D6 . | C6 . . . . . . . | - - - - - - - -" },
+      arp: { inst: "bell", vol: .06, oct: 5, pat: "0-1-2-3-" },
+      bass: { inst: "bass", vol: .30, oct: 2, pat: "x---5---" },
+      pad: { vol: .08, oct: 3 },
+      drums: { shaker: ["--x---x-", .07] } }
+  };
+  for (const d of Object.values(TRACKS)) {          // 미리 풀어 두기
+    d.ch = d.chords.split(" ").map(chord);
+    d.total = d.ch.length * 8;
+    d.mel = melody(d.lead.notes);
+  }
+
+  // ---------- 소리 만드는 부품 ----------
+  function gainAt(t, peak, a, hold, rel, dest) {   // 올라가고(a) 머물고(hold) 사라짐(rel)
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a);
+    g.gain.setValueAtTime(Math.max(peak, 0.0002), t + a + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel);
+    g.connect(dest);
+    g.end = t + a + hold + rel;
+    return g;
+  }
+  function osc(type, f, t, end, dest) {
+    const o = ctx.createOscillator();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    o.connect(dest); o.start(t); o.stop(end + .05);
+    return o;
+  }
+  function filter(type, f, dest, q = 1) {
+    const b = ctx.createBiquadFilter();
+    b.type = type; b.frequency.value = f; b.Q.value = q;
+    b.connect(dest);
+    return b;
+  }
+  function noise(t, dur, dest) {
+    const s = ctx.createBufferSource();
+    s.buffer = noiseBuf; s.connect(dest);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + .05);
+    return s;
+  }
+
+  // 악기 하나로 음 하나
+  function voice(inst, m, t, dur, vol, dest) {
+    const f = hz(m);
+    switch (inst) {
+      case "flute": {      // 부드러운 피리: 세모파 + 살짝 떨림
+        const g = gainAt(t, vol, .05, Math.max(0, dur - .08), .25, dest);
+        const o = osc("triangle", f, t, g.end, filter("lowpass", 2400, g));
+        const lfo = ctx.createOscillator(), lg = ctx.createGain();
+        lfo.frequency.value = 5; lg.gain.value = f * .006;
+        lfo.connect(lg); lg.connect(o.frequency); lfo.start(t + .15); lfo.stop(g.end);
+        break;
+      }
+      case "bell": {       // 종소리: 길게 울리고 메아리
+        const g = gainAt(t, vol, .005, 0, 1.6, dest);
+        g.connect(echo);
+        osc("sine", f, t, g.end, g);
+        const g2 = gainAt(t, vol * .25, .005, 0, .5, dest);
+        osc("sine", f * 2.01, t, g2.end, g2);
+        break;
+      }
+      case "pluck": {      // 뜯는 소리
+        const g = gainAt(t, vol, .005, .02, .35, dest);
+        osc("triangle", f, t, g.end, g);
+        break;
+      }
+      case "pad": {        // 깔리는 화음: 톱니파 두 개를 살짝 어긋나게
+        const g = gainAt(t, vol, .5, Math.max(0, dur - .6), .8, dest);
+        const lp = filter("lowpass", 900, g);
+        osc("sawtooth", f, t, g.end, lp).detune.value = -7;
+        osc("sawtooth", f, t, g.end, lp).detune.value = 7;
+        break;
+      }
+      case "bass": {
+        const g = gainAt(t, vol, .01, dur * .7, .15, dest);
+        osc("triangle", f, t, g.end, g);
+        break;
+      }
+      case "sawbass": {    // 짧고 단단한 베이스
+        const g = gainAt(t, vol, .005, dur * .45, .06, dest);
+        osc("sawtooth", f, t, g.end, filter("lowpass", 650, g, 4));
+        break;
+      }
+      case "square": {
+        const g = gainAt(t, vol, .01, dur * .75, .08, dest);
+        osc("square", f, t, g.end, filter("lowpass", 2400, g));
+        break;
+      }
+      case "stab": {       // 보스전 화음 찍기
+        const g = gainAt(t, vol, .005, .05, .12, dest);
+        osc("sawtooth", f, t, g.end, filter("lowpass", 1500, g));
+        break;
+      }
+    }
+  }
+  // 타악기
+  function drum(kind, t, vol, dest) {
+    switch (kind) {
+      case "kick": {
+        const g = gainAt(t, vol, .003, .02, .28, dest);
+        const o = osc("sine", 140, t, g.end, g);
+        o.frequency.exponentialRampToValueAtTime(45, t + .25);
+        break;
+      }
+      case "snare": {
+        const g = gainAt(t, vol, .002, .01, .15, dest);
+        noise(t, .2, filter("bandpass", 1800, g, .8));
+        const g2 = gainAt(t, vol * .6, .002, 0, .08, dest);
+        osc("triangle", 190, t, g2.end, g2);
+        break;
+      }
+      case "hat": {
+        const g = gainAt(t, vol, .002, 0, .04, dest);
+        noise(t, .06, filter("highpass", 7000, g));
+        break;
+      }
+      case "shaker": {
+        const g = gainAt(t, vol, .015, 0, .06, dest);
+        noise(t, .1, filter("bandpass", 5500, g, 1.5));
+        break;
+      }
+      case "wood": {       // 나무 두드리는 소리
+        const g = gainAt(t, vol, .002, 0, .06, dest);
+        const o = osc("sine", 1100, t, g.end, g);
+        o.frequency.exponentialRampToValueAtTime(700, t + .05);
+        break;
+      }
+      case "bubble": {     // 보글
+        const g = gainAt(t, vol, .005, .02, .1, dest);
+        const o = osc("sine", 300 + Math.random() * 150, t, g.end, g);
+        o.frequency.exponentialRampToValueAtTime(900 + Math.random() * 500, t + .12);
+        break;
+      }
+      case "wave": {       // 파도: 천천히 밀려왔다 빠지는 바람 소리
+        const g = gainAt(t, vol, 1.4, .3, 2.6, dest);
+        const lp = filter("lowpass", 400, g);
+        lp.frequency.linearRampToValueAtTime(1100, t + 1.6);
+        lp.frequency.linearRampToValueAtTime(350, t + 4.2);
+        noise(t, 4.4, lp);
+        break;
+      }
+    }
+  }
+
+  // 곡의 한 칸 연주
+  function playStep(tr, s, t) {
+    const d = tr.def, sd = 60 / d.bpm / 2, pos = s % 8, c = d.ch[Math.floor(s / 8) % d.ch.length];
+    const out = tr.gain;
+    const tone = (idx, oct) => c.root + oct * 12 + c.iv[idx % c.iv.length] + 12 * Math.floor(idx / c.iv.length);
+    const e = d.mel[s % d.mel.length];
+    if (e) voice(d.lead.inst, e.m, t, e.len * sd, d.lead.vol, out);
+    if (d.arp) {
+      const k = d.arp.pat[pos];
+      if (d.arp.all && k === "x") c.iv.slice(0, 3).forEach((_, i) => voice(d.arp.inst, tone(i, d.arp.oct), t, sd, d.arp.vol, out));
+      else if (k >= "0" && k <= "9") voice(d.arp.inst, tone(Number(k), d.arp.oct), t, sd, d.arp.vol, out);
+    }
+    if (d.bass) {
+      const k = d.bass.pat[pos], r = c.root + d.bass.oct * 12;
+      const m = k === "x" ? r : k === "o" ? r + 12 : k === "5" ? r + 7 : null;
+      if (m !== null) voice(d.bass.inst, m, t, sd * 1.6, d.bass.vol, out);
+    }
+    if (d.pad && pos === 0) c.iv.slice(0, 3).forEach((_, i) => voice("pad", tone(i, d.pad.oct), t, sd * 8, d.pad.vol, out));
+    if (d.drums) for (const [kind, [pat, vol]] of Object.entries(d.drums))
+      if (pat[s % pat.length] === "x") drum(kind, t, vol, out);
+  }
+
+  // 조금 앞서 미리 예약해 두는 방식 (화면이 바빠도 박자가 밀리지 않게)
+  function tick() {
+    if (!ctx || !track || ctx.state !== "running") return;
+    const sd = 60 / track.def.bpm / 2;
+    if (track.next < ctx.currentTime - .2) track.next = ctx.currentTime + .05;   // 탭을 오래 비웠으면 따라잡지 않음
+    while (track.next < ctx.currentTime + .25) {
+      playStep(track, track.step, track.next);
+      track.step = (track.step + 1) % track.def.total;
+      track.next += sd;
+    }
+  }
+
+  function stopTrack(fade = .8) {
+    if (!track) return;
+    const g = track.gain, now = ctx.currentTime;
+    g.gain.cancelScheduledValues(now);
+    g.gain.setValueAtTime(g.gain.value, now);
+    g.gain.linearRampToValueAtTime(0, now + fade);
+    setTimeout(() => g.disconnect(), fade * 1000 + 3000);
+    track = null;
+  }
+  // 곡 바꾸기. null 이면 조용히
+  function music(name) {
+    want = name;
+    if (!ctx || !on) return;
+    if (track && track.name === name) return;
+    stopTrack();
+    const def = TRACKS[name];
+    if (!def) return;
+    const gain = ctx.createGain(), now = ctx.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + 1);
+    gain.connect(musicBus);
+    track = { name, def, gain, step: 0, next: now + .1 };
+    tick();
+  }
+
+  // ---------- 효과음 ----------
+  function sfx(name) {
+    if (!ctx || !on || ctx.state !== "running") return;
+    const t = ctx.currentTime + .01, out = sfxBus;
+    const notes = (list, gap, inst, vol) => list.forEach((n, i) => voice(inst, midi(n), t + i * gap, .15, vol, out));
+    switch (name) {
+      case "tick": {        // 버튼 누름
+        const g = gainAt(t, .05, .002, 0, .04, out);
+        osc("sine", 1500, t, g.end, g);
+        break;
+      }
+      case "correct":       // 딩동
+        notes(["C6", "G6"], .09, "bell", .22);
+        break;
+      case "wrong": {       // 부드러운 "뿌웅" (아이들이 놀라지 않게)
+        const g = gainAt(t, .16, .01, .18, .2, out);
+        const o = osc("triangle", 330, t, g.end, filter("lowpass", 1200, g));
+        o.frequency.exponentialRampToValueAtTime(220, t + .35);
+        break;
+      }
+      case "dice":          // 주사위 달그락 (0.8초)
+        for (let i = 0; i < 12; i++) {
+          const ti = t + i * .065 + Math.random() * .02;
+          const g = gainAt(ti, .32 + Math.random() * .12, .001, 0, .035, out);
+          noise(ti, .05, filter("bandpass", 1800 + Math.random() * 2500, g, 3));
+          const g2 = gainAt(ti, .08, .001, 0, .03, out);
+          osc("sine", 500 + Math.random() * 700, ti, g2.end, g2);
+        }
+        break;
+      case "diceWin":       // 주사위 성공: 올라가는 화음
+        notes(["C5", "E5", "G5", "C6"], .07, "pluck", .26);
+        break;
+      case "diceLose": {    // 주사위 실패: 내려가는 두 음
+        [["G4", 0], ["D4", .2]].forEach(([n, d]) => {
+          const g = gainAt(t + d, .12, .01, .12, .12, out);
+          const o = osc("square", hz(midi(n)), t + d, g.end, filter("lowpass", 900, g));
+          o.frequency.exponentialRampToValueAtTime(hz(midi(n)) * .94, g.end);
+        });
+        break;
+      }
+      case "hit": {         // 보스 타격: 쿵 + 팍
+        const g = gainAt(t, .45, .001, .01, .12, out);
+        noise(t, .15, filter("highpass", 1200, g));
+        const g2 = gainAt(t, .5, .002, .02, .22, out);
+        const o = osc("sine", 200, t, g2.end, g2);
+        o.frequency.exponentialRampToValueAtTime(50, t + .22);
+        break;
+      }
+      case "hitSmall": {    // 살짝 맞음
+        const g = gainAt(t, .25, .001, 0, .07, out);
+        noise(t, .1, filter("highpass", 2000, g));
+        const g2 = gainAt(t, .3, .002, 0, .12, out);
+        const o = osc("sine", 300, t, g2.end, g2);
+        o.frequency.exponentialRampToValueAtTime(120, t + .12);
+        break;
+      }
+      case "blast": {       // 최후의 일격: 연타 + 큰 폭발
+        [0, .12, .24].forEach(d => {
+          const g = gainAt(t + d, .35, .001, .01, .1, out);
+          noise(t + d, .12, filter("highpass", 1500, g));
+        });
+        const g = gainAt(t + .3, .55, .01, .1, 1.1, out);
+        const lp = filter("lowpass", 4000, g);
+        lp.frequency.exponentialRampToValueAtTime(150, t + 1.4);
+        noise(t + .3, 1.3, lp);
+        const g2 = gainAt(t + .3, .8, .005, .1, 1.1, out);
+        const o = osc("sine", 90, t + .3, g2.end, g2);
+        o.frequency.exponentialRampToValueAtTime(30, t + 1.5);
+        break;
+      }
+      case "defeat": {      // 보스가 사라짐: 아래로 미끄러지는 소리
+        const g = gainAt(t, .16, .01, .6, .3, out);
+        const o = osc("sawtooth", 700, t, g.end, filter("lowpass", 1500, g));
+        o.frequency.exponentialRampToValueAtTime(80, t + .9);
+        break;
+      }
+      case "crystal": {     // 크리스털 획득: 반짝이는 종 아르페지오
+        notes(["C6", "E6", "G6", "C7", "E7"], .1, "bell", .18);
+        const g = gainAt(t, .06, .4, .2, .8, out);
+        noise(t, 1.5, filter("highpass", 8000, g));
+        break;
+      }
+      case "heal": {        // 퐁의 치유·체력 +1
+        const g = gainAt(t, .14, .05, .25, .25, out);
+        const o = osc("sine", 500, t, g.end, g);
+        o.frequency.exponentialRampToValueAtTime(1000, t + .5);
+        voice("bell", midi("G6"), t + .3, .2, .14, out);
+        voice("bell", midi("C7"), t + .42, .2, .14, out);
+        break;
+      }
+      case "unlock":        // 바닷가 마을 길이 열림
+        notes(["G5", "B5", "D6", "G6"], .12, "bell", .18);
+        break;
+      case "page": {        // 탐사 노트 넘기는 소리
+        const g = gainAt(t, .16, .02, .05, .1, out);
+        const bp = filter("bandpass", 800, g, 1.2);
+        bp.frequency.exponentialRampToValueAtTime(3200, t + .17);
+        noise(t, .2, bp);
+        break;
+      }
+    }
+  }
+
+  // ---------- 켜기 ----------
+  function start() {
+    if (ctx) { if (on && ctx.state === "suspended") ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();     // 소리가 겹쳐도 찢어지지 않게
+    comp.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = .7; master.connect(comp);
+    musicBus = ctx.createGain(); musicBus.gain.value = .55; musicBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
+    // 메아리 (종소리에만)
+    echo = ctx.createGain(); echo.gain.value = .3;
+    const dl = ctx.createDelay(1); dl.delayTime.value = .36;
+    const fb = ctx.createGain(); fb.gain.value = .35;
+    echo.connect(dl); dl.connect(fb); fb.connect(dl);
+    dl.connect(filter("lowpass", 2500, musicBus));
+    // 잡음 2초 (타악기·파도용)
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    setInterval(tick, 60);
+    if (!on) { ctx.suspend(); return; }
+    if (want) music(want);
+  }
+  ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, start, true));
+  // 다른 탭으로 가면 쉬고, 돌아오면 다시
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend();
+    else if (on) ctx.resume();
+  });
+
+  function setOn(v) {
+    on = v;
+    try { localStorage.setItem(KEY, on ? "on" : "off"); } catch (e) {}
+    if (!ctx) return;
+    if (on) { ctx.resume().then(() => { const w = want; want = null; music(w); }); }
+    else { stopTrack(.1); ctx.suspend(); }
+  }
+  return { music, sfx, setOn, isOn: () => on, playing: () => track && track.name };
+})();
+
+
 // 장 크리스털 그림. 그림이 없거나 못 불러오면 💎 글자
 function gemHtml(ch, cls = "") {
   const c = SCENARIO.chapters[ch];
@@ -703,6 +1165,7 @@ function setChapter(ch) {
   const c = SCENARIO.chapters[ch];
   if (c) setBackground(c.bg, c.color);
   else setBackground(SCENARIO.hub.bg, "#2b6f9e");
+  SND.music(c ? ch : "hub");
   renderHud();
 }
 
@@ -820,6 +1283,7 @@ async function rollDice() {
   const layer = $("dice-layer"), die = layer.querySelector(".die"), msg = layer.querySelector(".msg");
   layer.classList.add("show");
   die.className = "die rolling"; msg.textContent = "";
+  SND.sfx("dice");
   const start = Date.now();
   while (Date.now() - start < 800) {
     die.textContent = 1 + Math.floor(Math.random() * 6);
@@ -830,7 +1294,7 @@ async function rollDice() {
   die.textContent = n;
   die.className = "die " + (n >= 4 ? "win" : "lose");
   msg.textContent = n >= 4 ? "아슬아슬 성공!" : "실패… ❤️ −1";
-  // 효과음 자리 (1차 버전은 소리 없음)
+  SND.sfx(n >= 4 ? "diceWin" : "diceLose");
   await wait(1300);
   if (g !== GEN) return new Promise(() => {});   // 굴리는 사이 화면을 옮겼으면 여기서 멈춤
   layer.classList.remove("show");
@@ -840,7 +1304,7 @@ async function rollDice() {
 // ---------- 체력 0 처리: 퐁의 치유 ----------
 async function checkHeal() {
   if (S.hp > 0) return;
-  S.hp = 3; addScore(-10); renderHud(); bump("hud-hp", "pop");
+  S.hp = 3; addScore(-10); renderHud(); bump("hud-hp", "pop"); SND.sfx("heal");
   elChoices.innerHTML = "";
   await say("퐁", "앗, 체력이 다 떨어졌어! 퐁의 치유 💧 … 체력을 3까지 채워 줄게. (점수 −10) 다시 힘내자!");
   await waitNext();
@@ -897,7 +1361,7 @@ function addHint(canUse, apply) {
   b.onclick = (e) => {
     e.stopPropagation();   // 대화창 클릭(다음으로 넘기기)과 겹치지 않게
     if (b.disabled || S.notes <= 0 || !canUse()) return;
-    S.notes--;
+    S.notes--; SND.sfx("page");
     apply();
     renderHud(); bump("hud-note", "hit");
     b.remove();
@@ -912,6 +1376,7 @@ async function judge(correct, explain, opts = {}) {
   if (opts.bonus) return judgeBonus(correct, explain);
   if (correct) {
     addScore(10); S.correct[ch]++;
+    if (!opts.onHit) SND.sfx("correct");   // 보스전에서는 타격음이 대신
     elDialog.className = "ok";
     elDialog.innerHTML = `<div class="result-head ok">✨ 정답! +10점</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-rec", "pop");
@@ -919,6 +1384,7 @@ async function judge(correct, explain, opts = {}) {
     await waitNext();
     return { correct: true, dice: 0 };
   }
+  SND.sfx("wrong");
   elDialog.className = "bad";
   elDialog.innerHTML = `<div class="result-head bad">아쉬워! 해설을 읽어 보자</div><div class="explain">${fmt(explain)}</div>`;
   await waitNext("🎲 주사위 굴리기");
@@ -944,9 +1410,9 @@ async function judgeBonus(correct, explain) {
   const L = SCENARIO.bossLines;
   let head;
   if (correct) {
-    if (S.hp < 5) { S.hp++; head = L.bonusOk; renderHud(); bump("hud-hp", "pop"); }
-    else head = L.bonusFull;
-  } else head = L.bonusBad;
+    if (S.hp < 5) { S.hp++; head = L.bonusOk; renderHud(); bump("hud-hp", "pop"); SND.sfx("heal"); }
+    else { head = L.bonusFull; SND.sfx("correct"); }
+  } else { head = L.bonusBad; SND.sfx("wrong"); }
   elDialog.className = correct ? "ok" : "bad";
   elDialog.innerHTML = `<div class="result-head ${correct ? "ok" : "bad"}">${escapeHtml(head)}</div><div class="explain">${fmt(explain)}</div>`;
   await waitNext();
@@ -1109,7 +1575,7 @@ function setBossHp(hp, max) {
   if (fill) fill.style.width = (hp / max * 100) + "%";
 }
 // 맞은 연출: 흔들림 + 데미지 글자
-function hitBoss(text) {
+function hitBoss(text, sound = "hit") {
   const em = elStage.querySelector(".boss-emoji"), wrap = elStage.querySelector(".boss-wrap");
   if (!em) return;
   em.classList.remove("hit"); void em.offsetWidth; em.classList.add("hit");
@@ -1117,7 +1583,7 @@ function hitBoss(text) {
   d.className = "dmg"; d.textContent = text;
   wrap.appendChild(d);
   setTimeout(() => d.remove(), 1200);
-  // 효과음 자리
+  SND.sfx(sound);
 }
 // 보너스 문제: 이 장에서 고르지 않은 루트의 판정 문항 중 하나
 function pickBonus(ch) {
@@ -1139,13 +1605,14 @@ async function runBoss(sc) {
   const max = sc.questions.length;
   let hp = max;
   drawBoss(boss, max);
+  SND.music("boss");
   await say(sc.speaker, sc.text, sc);
   await waitNext("⚔️ 맞서기");
 
   const onHit = (dmg, dice) => {
     hp = Math.max(0, hp - dmg);
     setBossHp(hp, max);
-    hitBoss(dmg >= 1 ? `🎲 ${dice}! 💥` : "💥 살짝!");
+    hitBoss(dmg >= 1 ? `🎲 ${dice}! 💥` : "💥 살짝!", dmg >= 1 ? "hit" : "hitSmall");
   };
   for (const q of sc.questions) {
     elChoices.innerHTML = "";
@@ -1170,10 +1637,12 @@ async function runBoss(sc) {
   const blow = document.createElement("div");
   blow.className = "blow"; blow.textContent = L.finalBlow;
   elStage.appendChild(blow);
-  hitBoss("💥💥💥");
+  hitBoss("💥💥💥", "blast");
   await wait(700);
   setBossHp(0, max);
   elStage.querySelector(".boss-emoji")?.classList.add("defeat");
+  SND.sfx("defeat");
+  SND.music(null);
   await wait(1100);
   if (g !== GEN) return new Promise(() => {});   // 그사이 화면을 옮겼으면 멈춤
   await say("퐁", bossText(L.defeat, boss.name));
@@ -1275,7 +1744,7 @@ function showHub() {
   const nOthers = chs.filter(k => k !== finale && S.cleared.includes(k)).length;
   // 4장이 막 열렸으면 한 번만 해금 연출
   const justUnlocked = regionState(finale) === "open" && !S.unlockSeen;
-  if (justUnlocked) S.unlockSeen = true;
+  if (justUnlocked) { S.unlockSeen = true; setTimeout(() => SND.sfx("unlock"), 400); }
 
   const lines = chs.map(ch => {
     const p = SCENARIO.chapters[ch].hubPos;
@@ -1313,6 +1782,7 @@ async function showClear() {
   if (!S.cleared.includes(ch)) S.cleared.push(ch);
   S.sceneId = "@clear"; save();
   clearUI(); renderHud();
+  SND.music(null); SND.sfx("crystal");
   elStage.innerHTML = `<div class="panel"><h1>${gemHtml(ch, "big")}</h1><h2>${escapeHtml(c.clearText)}</h2>
     <p>이번 장 정답 ${S.correct[ch]} / ${chapterQuestionCount(ch)} · 마을 회복도 ${recovery()}%</p>
     ${codeBoxHtml()}</div>`;
@@ -1337,6 +1807,7 @@ async function showEnding(opts = {}) {
   if (ch && !S.cleared.includes(ch)) S.cleared.push(ch);
   S.sceneId = "@ending"; save();
   clearUI(); renderHud();
+  SND.music("ending");
   const g = GEN;
   const rec = recovery(), end = endingFor(rec);
 
@@ -1356,6 +1827,7 @@ async function showEnding(opts = {}) {
     elStage.innerHTML = `<div class="gather">${pos.map(([x, y], i) =>
       `<span style="--x:${x};--y:${y};animation-delay:${i * .12}s">${gemHtml(i + 1, "big")}</span>`).join("")}</div>`;
     say("퐁", SCENARIO.endingCommon);
+    SND.sfx("crystal");
     await wait(2100);
     if (g !== GEN) return;
     elStage.insertAdjacentHTML("beforeend", '<div class="flash"></div>');
@@ -1756,6 +2228,7 @@ function showTitle() {
   interrupt();
   S = newState(); S.chapter = null; S.classCode = null; PIN = null;
   setBackground(SCENARIO.hub.bg, "#2b6f9e");
+  SND.music("hub");
   renderHud();
   const last0 = lastSave();
   const last = last0 && CONFIG.classes.includes(last0.classCode) ? last0 : null;   // 다른 반 링크의 저장은 숨김
@@ -1773,11 +2246,14 @@ function showTitle() {
       <button class="choice" id="t-code">📝 이어하기 코드 입력</button>
       ${LB_ON ? '<button class="choice" id="t-board">🏆 순위 보기</button>' : ""}
     </div>
+    <button class="snd-line" id="t-snd"></button>
     <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <a href="guide.html" target="_blank" rel="noopener">선생님 안내</a></p></div>`;
   if (LB_ON) $("t-board").onclick = () => showBoard(CONFIG.classes[0], null);
   if (lastBtn) $("t-last").onclick = () => showLogin(last);
   $("t-new").onclick = () => showLogin(null);
   $("t-code").onclick = showCodeInput;
+  $("t-snd").onclick = () => { toggleSound(); };
+  renderSound();
 }
 
 // 로그인: 반 + 번호 + 비밀번호(4자리). prefill 이 있으면 반·번호를 미리 채움
@@ -1919,6 +2395,23 @@ function openMenu() {
   $("m-title").onclick = () => { layer.classList.remove("show"); save(); showTitle(); };
 }
 $("hud-menu").onclick = openMenu;
+
+// ---------- 소리 켜고 끄기 (HUD 버튼 + 처음 화면) ----------
+function renderSound() {
+  const on = SND.isOn();
+  $("hud-snd").textContent = on ? "🔊" : "🔇";
+  $("hud-snd").setAttribute("aria-label", on ? "소리 끄기" : "소리 켜기");
+  const t = $("t-snd");
+  if (t) t.textContent = on ? "🔊 소리 켜짐 (누르면 꺼져)" : "🔇 소리 꺼짐 (누르면 켜져)";
+}
+function toggleSound() { SND.setOn(!SND.isOn()); renderSound(); }
+$("hud-snd").onclick = toggleSound;
+renderSound();
+
+// 버튼을 누를 때 작은 딸깍 소리
+document.addEventListener("click", e => {
+  if (e.target.closest("#actions button, #menu-layer button, .panel .choice, .region")) SND.sfx("tick");
+});
 
 // =============================================================
 // 테스트 모드 (?debug=1): 장 바로가기, 정답 ★ 표시, 점수·체력 조작
