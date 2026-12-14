@@ -52,6 +52,7 @@ button { font-family: inherit; cursor: pointer; }
 #hud .chap { margin-left: auto; font-family: var(--display); font-weight: 700; font-size: 22px; opacity: .95; }
 #hud .hearts { letter-spacing: 2px; }
 #hud.hidden { visibility: hidden; }
+#hud.hidden #hud-snd { visibility: visible; }   /* 처음·로그인 화면에서도 소리 버튼은 보임 */
 
 /* ---------- 가운데 무대 (보스·연출 자리) ---------- */
 #stage {
@@ -97,6 +98,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
   60% { transform: translateX(-8px); }
   100% { transform: translateX(0); filter: none; }
 }
+#stage .boss-emoji.counter { animation: counter .5s ease-out; }
+@keyframes counter { 0% { transform: scale(1); } 40% { transform: scale(1.18) translateY(12px); } 100% { transform: scale(1); } }
 #stage .boss-emoji.defeat { animation: defeat 1.1s ease-in forwards; }
 @keyframes defeat {
   30% { transform: scale(1.15) rotate(-8deg); filter: brightness(2.5); }
@@ -433,7 +436,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
   background: rgba(255,255,255,.85); transform-origin: left; animation: fillbar var(--wait) linear forwards; }
 @keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .chal-tag { display: inline-block; margin-bottom: 8px; padding: 4px 14px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 18px; font-weight: 700; }
-#hud-snd { width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px; background: transparent; font-size: 20px; line-height: 1; }
+#hud-snd { width: 48px; height: 40px; border: 2px solid rgba(255,255,255,.85); border-radius: 10px; background: rgba(15,23,42,.35); font-size: 22px; line-height: 1; cursor: pointer; }
+#hud-snd:hover { background: rgba(15,23,42,.55); }
 #hud-menu {
   width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px;
   background: transparent; color: #fff; font-size: 26px; line-height: 1;
@@ -496,8 +500,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=11"></script>
-<script src="scenario.js?v=11"></script>
+<script src="config.js?v=13"></script>
+<script src="scenario.js?v=13"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -607,6 +611,9 @@ function newState() {
     unlockSeen: false,           // 4장 해금 연출을 이미 봤는지
     explored: [],                // 보스 앞 '다른 길 탐사'를 마친 장
     mode: "normal",              // "normal" 또는 "challenge"(도전 모드: 체력 3, 힌트 없음, 주사위 5 이상)
+    diceLv: 0,                   // 주사위가 어려워진 단계 (틀리면 +1, 맞히면 −1, 0~2)
+    combo: 0,                    // 연속 정답 수
+    chSnap: null,                // 장에 들어올 때의 상태 (체력 0 이면 여기로 되돌림)
     chapter: 0,
     sceneId: null,
     playSec: 0,                  // 플레이 시간(초)
@@ -618,7 +625,10 @@ let S = newState();
 // ---------- 도전 모드 규칙 ----------
 const isChallenge = () => S.mode === "challenge";
 const maxHp = () => isChallenge() ? 3 : 5;
-const diceWin = () => isChallenge() ? 5 : 4;    // 주사위 이 숫자 이상이면 성공
+// 주사위 이 숫자 이상이면 성공: 기본 4(도전 5), 틀릴 때마다 +1 (최대 6)
+const diceWin = () => Math.min(6, (isChallenge() ? 5 : 4) + (S.diceLv || 0));
+const COMBO_EVERY = 3;                          // 이만큼 연속으로 맞히면 콤보 보상
+const NOTE_MAX = 4;                             // 탐사 노트 최대 (이어하기 코드에 담는 범위)
 const READ_DELAY = 2500;                        // 해설을 읽도록 [다음] 버튼을 늦게 켜는 시간(ms)
 
 // 최대 점수: 장마다 A 루트를 따라가며 판정 문항 수 × 10 (교사가 문항을 바꿔도 자동 계산)
@@ -1318,11 +1328,11 @@ function autoLayout(labels) {
 
 // ---------- 주사위 ----------
 // 0.8초 동안 숫자가 바뀌다가 결과를 크게 보여 줌. 결과 숫자를 돌려줌.
-async function rollDice() {
+async function rollDice(failText = "실패… ❤️ −1") {
   const g = GEN;
   const layer = $("dice-layer"), die = layer.querySelector(".die"), msg = layer.querySelector(".msg");
   layer.classList.add("show");
-  die.className = "die rolling"; msg.textContent = "";
+  die.className = "die rolling"; msg.textContent = `${diceWin()} 이상이면 성공!`;
   SND.sfx("dice");
   const start = Date.now();
   while (Date.now() - start < 800) {
@@ -1334,7 +1344,7 @@ async function rollDice() {
   die.textContent = n;
   const win = n >= diceWin();
   die.className = "die " + (win ? "win" : "lose");
-  msg.textContent = win ? "아슬아슬 성공!" : "실패… ❤️ −1";
+  msg.textContent = win ? "아슬아슬 성공!" : failText;
   SND.sfx(win ? "diceWin" : "diceLose");
   await wait(1300);
   if (g !== GEN) return new Promise(() => {});   // 굴리는 사이 화면을 옮겼으면 여기서 멈춤
@@ -1343,12 +1353,43 @@ async function rollDice() {
 }
 
 // ---------- 체력 0 처리: 퐁의 치유 ----------
+// 일반 모드: 이 장에 들어올 때 상태로 되돌리고 장 처음부터 (다른 장 크리스털은 그대로)
+// 도전 모드: 저장을 지우고 맨 처음부터
 async function checkHeal() {
   if (S.hp > 0) return;
-  S.hp = 3; addScore(-10); renderHud(); bump("hud-hp", "pop"); SND.sfx("heal");
-  elChoices.innerHTML = "";
-  await say("퐁", "앗, 체력이 다 떨어졌어! 퐁의 치유 💧 … 체력을 3까지 채워 줄게. (점수 −10) 다시 힘내자!");
-  await waitNext();
+  const L = SCENARIO.bossLines, ch = S.chapter, c = SCENARIO.chapters[ch];
+  elChoices.innerHTML = ""; elActions.innerHTML = "";
+  SND.music(null); SND.sfx("defeat");
+  if (isChallenge()) {
+    await say("퐁", L.fallChallenge);
+    await waitNext("⭐ 처음부터 다시");
+    startNew(S.classCode, S.number, "challenge");
+    return new Promise(() => {});      // 이전 흐름은 여기서 멈춤
+  }
+  await say("퐁", L.fallChapter.replace("{장}", c ? c.title : "이 장"));
+  await waitNext("↩ 이 장 처음부터");
+  restoreChapter(ch);
+  enterChapter(ch);
+  return new Promise(() => {});
+}
+// 장 입구 상태 저장/되돌리기
+function snapChapter(ch) {
+  S.chSnap = { ch, score: S.score, notes: S.notes, correct: { ...S.correct },
+    records: [...S.records], routes: { ...S.routes }, explored: [...(S.explored || [])],
+    bonusTaken: [...S.bonusTaken], unlockSeen: S.unlockSeen };
+}
+function restoreChapter(ch) {
+  const p = S.chSnap && S.chSnap.ch === ch ? S.chSnap : null;
+  if (p) {
+    S.score = p.score; S.notes = p.notes; S.correct = { ...p.correct };
+    S.records = [...p.records]; S.routes = { ...p.routes }; S.explored = [...p.explored];
+    S.bonusTaken = [...p.bonusTaken]; S.unlockSeen = p.unlockSeen;
+  } else {                              // 장 입구 기록이 없으면(예전 저장) 이 장 점수만 뺌
+    addScore(-10 * (S.correct[ch] || 0)); S.correct[ch] = 0;
+    delete S.routes[ch]; S.explored = (S.explored || []).filter(x => x !== ch);
+  }
+  S.hp = maxHp(); S.combo = 0; S.diceLv = 0;
+  renderHud();
 }
 
 // =============================================================
@@ -1418,39 +1459,62 @@ async function judge(correct, explain, opts = {}) {
   if (opts.bonus) return judgeBonus(correct, explain);
   if (correct) {
     addScore(10); S.correct[ch]++;
+    S.diceLv = Math.max(0, (S.diceLv || 0) - 1);       // 맞히면 주사위가 한 단계 쉬워짐
+    const comboHead = comboUp();
     if (!opts.onHit) SND.sfx("correct");   // 보스전에서는 타격음이 대신
     elDialog.className = "ok";
-    elDialog.innerHTML = `<div class="result-head ok">✨ 정답! +10점</div><div class="explain">${fmt(explain)}</div>`;
+    elDialog.innerHTML = `<div class="result-head ok">✨ 정답! +10점${comboHead}</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-rec", "pop");
-    if (opts.onHit) opts.onHit(1, 1 + Math.floor(Math.random() * 6));   // 정답 데미지 (주사위 숫자는 연출용)
+    if (opts.onHit) opts.onHit(1, 1 + Math.floor(Math.random() * 6), !!comboHead);   // 정답 데미지 (주사위 숫자는 연출용)
     await waitNext("다음 ▶", READ_DELAY);
     return { correct: true, dice: 0 };
   }
+  S.combo = 0;
   SND.sfx("wrong");
   elDialog.className = "bad";
-  elDialog.innerHTML = `<div class="result-head bad">아쉬워! 해설을 읽어 보자</div><div class="explain">${fmt(explain)}</div>`;
-  await waitNext("🎲 주사위 굴리기", READ_DELAY);
-  const n = await rollDice();
-  if (n >= diceWin()) {
+  // 보스전: 틀리면 보스가 바로 반격 (❤️ −1). 주사위는 점수(+5)만 걸림
+  const boss = opts.onCounter;
+  let head = "아쉬워! 해설을 읽어 보자";
+  if (boss) { S.hp--; head = escapeHtml(boss()) + " · 해설을 읽어 보자"; renderHud(); bump("hud-hp", "hit"); }
+  elDialog.innerHTML = `<div class="result-head bad">${head}</div><div class="explain">${fmt(explain)}</div>`;
+  const need = diceWin();
+  await waitNext(`🎲 주사위 굴리기 (${need} 이상${boss ? "이면 +5점" : ""})`, READ_DELAY);
+  const n = await rollDice(boss ? "실패…" : "실패… ❤️ −1");
+  if (n >= need) {
     addScore(5);
     elDialog.innerHTML = `<div class="result-head" style="color:#a16207">🎲 ${n}! 아슬아슬 성공! +5점</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-rec", "pop");
     if (opts.onHit) opts.onHit(0.5, n);
+  } else if (boss) {
+    elDialog.innerHTML = `<div class="result-head" style="color:#6b7280">🎲 ${n}… 실패!</div><div class="explain">${fmt(explain)}</div>`;
   } else {
     S.hp--;
     elDialog.innerHTML = `<div class="result-head" style="color:#6b7280">🎲 ${n}… 실패! ❤️ −1</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-hp", "hit");
   }
+  S.diceLv = Math.min(2, (S.diceLv || 0) + 1);         // 틀릴 때마다 다음 주사위가 어려워짐
   renderHud();
   await waitNext();
   await checkHeal();
   return { correct: false, dice: n };
+}
+// 연속 정답: COMBO_EVERY 번마다 📒 +1 (도전 모드는 노트가 없으니 연출만). 표시할 글자를 돌려줌
+function comboUp() {
+  S.combo = (S.combo || 0) + 1;
+  if (S.combo % COMBO_EVERY) return "";
+  const L = SCENARIO.bossLines;
+  setTimeout(() => SND.sfx("unlock"), 250);
+  if (isChallenge()) return ` · 🔥 ${S.combo}연속!`;
+  if (S.notes >= NOTE_MAX) return " · " + escapeHtml(L.comboFull.replace("{n}", S.combo));
+  S.notes++; bump("hud-note", "pop");
+  return " · " + escapeHtml(L.combo.replace("{n}", S.combo));
 }
 
 // 보너스 문제 판정: 점수 없음. 맞히면 ❤️ +1 (최대 5), 틀려도 해설만 보고 진행
 async function judgeBonus(correct, explain) {
   const L = SCENARIO.bossLines;
   let head;
+  if (correct) comboUp(); else S.combo = 0;
   if (correct) {
     if (S.hp < maxHp()) { S.hp++; head = L.bonusOk; renderHud(); bump("hud-hp", "pop"); SND.sfx("heal"); }
     else { head = L.bonusFull; SND.sfx("correct"); }
@@ -1682,14 +1746,22 @@ async function runBoss(sc) {
   await say(sc.speaker, sc.text, sc);
   await waitNext("⚔️ 맞서기");
 
-  const onHit = (dmg, dice) => {
+  const onHit = (dmg, dice, crit) => {
     hp = Math.max(0, hp - dmg);
     setBossHp(hp, max);
-    hitBoss(dmg >= 1 ? `🎲 ${dice}! 💥` : "💥 살짝!", dmg >= 1 ? "hit" : "hitSmall");
+    if (crit) hitBoss("🔥 크리티컬!", "blast");
+    else hitBoss(dmg >= 1 ? `🎲 ${dice}! 💥` : "💥 살짝!", dmg >= 1 ? "hit" : "hitSmall");
+  };
+  // 반격: 보스가 흔들리며 다가오고 화면 위 체력이 깎임
+  const onCounter = () => {
+    const em = elStage.querySelector(".boss-emoji");
+    if (em) { em.classList.remove("counter"); void em.offsetWidth; em.classList.add("counter"); }
+    SND.sfx("hit");
+    return bossText(L.counter, boss.name);
   };
   for (const q of sc.questions) {
     elChoices.innerHTML = "";
-    await askQuestion(q, { speaker: sc.speaker, text: q.text, place: boss.name, tag: q.tag }, { onHit });
+    await askQuestion(q, { speaker: sc.speaker, text: q.text, place: boss.name, tag: q.tag }, { onHit, onCounter });
   }
 
   // HP 가 남았으면 보너스 문제 1개
@@ -1735,6 +1807,7 @@ async function goScene(id) {
   if (!sc) { alert("없는 장면: " + id); return showHub(); }
   S.sceneId = id;
   if (sc.chapter !== S.chapter) setChapter(sc.chapter);
+  if (sc.chapter > 0 && (!S.chSnap || S.chSnap.ch !== sc.chapter)) snapChapter(sc.chapter);
   save();        // 장면이 시작될 때마다 자동 저장
   interrupt();   // 새 장면을 시작할 때 이전 흐름이 남아 있으면 끊는다 (화면도 비움)
 
@@ -1785,10 +1858,11 @@ async function enterChapter(ch) {
   const c = SCENARIO.chapters[ch];
   interrupt();
   setChapter(ch);
+  snapChapter(ch);
   const job = SCENARIO.jobs.find(j => j.id === S.job);
   // 직업 보너스: 해당 장에 처음 들어갈 때 노트 +1 + 도입 한 줄
   if (job && job.bonusChapter === ch && !S.bonusTaken.includes(ch) && !isChallenge()) {
-    S.bonusTaken.push(ch); S.notes++; renderHud(); bump("hud-note", "pop");
+    S.bonusTaken.push(ch); S.notes = Math.min(NOTE_MAX, S.notes + 1); renderHud(); bump("hud-note", "pop");
     clearUI();
     await say("퐁", `${c.jobLine} (📒 탐사 노트 +1)`);
     await waitNext();
@@ -2352,7 +2426,6 @@ function showTitle() {
   const lastBtn = last && last.sceneId !== "@ending"
     ? `<button class="choice primary" id="t-last">▶ 이어서 하기<small>${last.mode === "challenge" ? "⭐ 도전 · " : ""}${escapeHtml(last.classCode)} ${last.number}번 · ${escapeHtml(nickname(last.classCode, last.number))}</small></button>` : "";
   elStage.innerHTML = `${LB_ON ? '<div class="title-row">' : ""}<div class="panel has-snd">
-    <button class="snd-btn" id="t-snd"></button>
     <h1>${escapeHtml(CONFIG.title)}</h1>
     <p>4학년 2학기 과학 복습 모험</p>
     ${otherNote}
@@ -2366,7 +2439,6 @@ function showTitle() {
   if (lastBtn) $("t-last").onclick = () => showLogin(last);
   $("t-new").onclick = () => showLogin(null);
   $("t-code").onclick = showCodeInput;
-  $("t-snd").onclick = () => { toggleSound(); };
   renderSound();
 }
 
@@ -2510,11 +2582,13 @@ function openMenu() {
     <p>${escapeHtml(S.classCode || "")} ${S.number}번 · ${escapeHtml(nickname())}</p>
     ${hasCode ? codeBoxHtml() : `<p class="muted">첫 크리스털을 찾으면 이어하기 코드가 생겨.</p>`}
     <div class="row">
+      <button class="choice" id="m-snd">${SND.isOn() ? "🔇 소리 끄기" : "🔊 소리 켜기"}</button>
       <button class="choice" id="m-title">🏠 처음 화면으로</button>
       <button class="choice primary" id="m-close">계속하기 ▶</button>
     </div></div>`;
   layer.classList.add("show");
   $("m-close").onclick = () => layer.classList.remove("show");
+  $("m-snd").onclick = () => { toggleSound(); $("m-snd").textContent = SND.isOn() ? "🔇 소리 끄기" : "🔊 소리 켜기"; };
   $("m-title").onclick = () => { layer.classList.remove("show"); save(); showTitle(); };
 }
 $("hud-menu").onclick = openMenu;
