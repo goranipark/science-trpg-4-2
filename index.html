@@ -399,6 +399,24 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .panel .muted { color: #64748b; font-size: 20px; }
 .panel .note { max-width: 520px; margin: -8px auto 16px; padding: 8px 16px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 20px; line-height: 1.5; }
 .panel.has-snd { position: relative; }
+/* 처음 화면: 메뉴 + 순위 카드를 나란히 */
+.title-row { display: flex; gap: 20px; width: min(1180px, 94%); align-items: stretch; margin: auto; }
+.title-row > .panel { flex: 1; width: auto; max-width: none; margin: 0; min-width: 0; }
+.title-row > .panel h1 { font-size: 44px; }
+.mini-board { width: 340px; flex: none; display: flex; flex-direction: column; gap: 12px;
+  padding: 24px 20px; border-radius: 20px; background: var(--box); box-shadow: 0 12px 32px rgba(0,0,0,.3); }
+.mini-board .mb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mini-board h3 { font-family: var(--display); font-weight: 700; font-size: 22px; color: var(--point); white-space: nowrap; }
+.mini-board select { min-height: 40px; max-width: 150px; font-size: 18px; padding: 4px 8px; border-radius: 10px; border: 1px solid rgba(15,23,42,.2); background: #fff; }
+.mini-board .mb-body { flex: 1; }
+.mini-board .muted { color: #64748b; }
+.mini-board .mb-body p { font-size: 20px; line-height: 1.5; margin: 0; }
+.mb-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.mb-list li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; border-radius: 12px; background: rgba(15,23,42,.04); font-size: 20px; }
+.mb-list .rk { width: 32px; text-align: center; flex: none; font-variant-numeric: tabular-nums; }
+.mb-list .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-list .sc { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--point); }
+.mini-board .choice { min-height: 56px; font-size: 20px; }
 /* 처음 화면 오른쪽 위 소리 아이콘 */
 .panel .snd-btn { position: absolute; top: 16px; right: 16px; width: 56px; height: 56px; border: 1px solid rgba(15,23,42,.12); border-radius: 14px; background: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
 .panel .snd-btn:hover { background: #f1f5f9; }
@@ -478,8 +496,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=10"></script>
-<script src="scenario.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="scenario.js?v=11"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -2209,6 +2227,38 @@ function addEndingBoardButtons() {
 
 // ---------- 순위표 ----------
 // 반별 상위 10명. 내 기록이 10위 밖이면 맨 아래 "나: ○위"
+// ---------- 처음 화면 순위 카드 (우리 반 1~5위) ----------
+const MINI_KEY = "hjtrpg-miniclass";
+// 보여 줄 반: 직접 고른 반 → 이 크롬북의 마지막 저장 반 → 첫 반
+function miniBoardClass(last) {
+  let c = null;
+  try { c = localStorage.getItem(MINI_KEY); } catch (e) {}
+  if (CONFIG.classes.includes(c)) return c;
+  if (last && CONFIG.classes.includes(last.classCode)) return last.classCode;
+  return CONFIG.classes[0];
+}
+function miniBoardHtml() {
+  const opts = CONFIG.classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  return `<div class="mini-board">
+    <div class="mb-head"><h3>🏆 우리 반 순위</h3>
+      ${CONFIG.classes.length > 1 ? `<select id="mb-cls" aria-label="반 고르기">${opts}</select>` : ""}</div>
+    <div class="mb-body"><p class="muted">불러오는 중…</p></div>
+    <button class="choice" id="mb-all">전체 순위 보기</button></div>`;
+}
+async function loadMiniBoard(cls) {
+  const sel = $("mb-cls");
+  if (sel) { sel.value = cls; sel.onchange = () => { try { localStorage.setItem(MINI_KEY, sel.value); } catch (e) {} loadMiniBoard(sel.value); }; }
+  $("mb-all").onclick = () => showBoard(cls, null);
+  const g = GEN;
+  const r = await api("top", { class: cls, number: 0 });
+  const body = document.querySelector(".mini-board .mb-body");
+  if (g !== GEN || !body || (sel && sel.value !== cls)) return;   // 그사이 화면이나 반이 바뀌었으면 무시
+  if (!r.ok) { body.innerHTML = `<p class="muted">${escapeHtml(lbMessage(r.error))}</p>`; return; }
+  if (!r.rows.length) { body.innerHTML = `<p class="muted">아직 기록이 없어. 첫 번째 주인공이 되어 봐!</p>`; return; }
+  const medal = n => ["🥇", "🥈", "🥉"][n - 1] || n;
+  body.innerHTML = `<ol class="mb-list">${r.rows.slice(0, 5).map(x =>
+    `<li><span class="rk">${medal(x.rank)}</span><span class="nm">${escapeHtml(x.nickname)}</span><span class="sc">${x.score}점</span></li>`).join("")}</ol>`;
+}
 async function showBoard(cls, myNum) {
   const layer = $("menu-layer");
   const tabs = CONFIG.classes.map(c =>
@@ -2301,7 +2351,7 @@ function showTitle() {
     ? '<p class="note">이 크롬북에 다른 반 링크로 하던 모험이 있어. 선생님이 준 반 링크(QR)로 들어오면 이어서 할 수 있어.</p>' : "";
   const lastBtn = last && last.sceneId !== "@ending"
     ? `<button class="choice primary" id="t-last">▶ 이어서 하기<small>${last.mode === "challenge" ? "⭐ 도전 · " : ""}${escapeHtml(last.classCode)} ${last.number}번 · ${escapeHtml(nickname(last.classCode, last.number))}</small></button>` : "";
-  elStage.innerHTML = `<div class="panel has-snd">
+  elStage.innerHTML = `${LB_ON ? '<div class="title-row">' : ""}<div class="panel has-snd">
     <button class="snd-btn" id="t-snd"></button>
     <h1>${escapeHtml(CONFIG.title)}</h1>
     <p>4학년 2학기 과학 복습 모험</p>
@@ -2310,10 +2360,9 @@ function showTitle() {
       ${lastBtn}
       <button class="choice ${lastBtn ? "" : "primary"}" id="t-new">🌱 시작하기</button>
       <button class="choice" id="t-code">📝 이어하기 코드 입력</button>
-      ${LB_ON ? '<button class="choice" id="t-board">🏆 순위 보기</button>' : ""}
     </div>
-    <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <a href="guide.html" target="_blank" rel="noopener">선생님 안내</a></p></div>`;
-  if (LB_ON) $("t-board").onclick = () => showBoard(CONFIG.classes[0], null);
+    <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <a href="guide.html" target="_blank" rel="noopener">선생님 안내</a></p></div>${LB_ON ? miniBoardHtml() + "</div>" : ""}`;
+  if (LB_ON) loadMiniBoard(miniBoardClass(last0));
   if (lastBtn) $("t-last").onclick = () => showLogin(last);
   $("t-new").onclick = () => showLogin(null);
   $("t-code").onclick = showCodeInput;
