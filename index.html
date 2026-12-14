@@ -402,6 +402,18 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .panel .muted { color: #64748b; font-size: 20px; }
 .panel .note { max-width: 520px; margin: -8px auto 16px; padding: 8px 16px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 20px; line-height: 1.5; }
 .panel.has-snd { position: relative; }
+.panel .link-btn { border: 0; background: none; padding: 0 2px; color: var(--point); font: inherit; text-decoration: underline; cursor: pointer; }
+/* 선생님 창 */
+.panel.teacher { max-width: 1100px; width: 94%; max-height: 92vh; display: flex; flex-direction: column; gap: 12px; padding: 24px 28px; }
+.panel.teacher h2 { margin: 0; }
+.t-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; overflow: auto; min-height: 0; text-align: left; }
+.t-card { background: rgba(15,23,42,.04); border-radius: 14px; padding: 10px 12px; }
+.t-card h3 { font-family: var(--display); font-weight: 700; font-size: 20px; color: var(--point); margin-bottom: 6px; }
+.t-card .mb-list li { min-height: 32px; font-size: 17px; background: #fff; }
+.panel.teacher .muted { font-size: 18px; margin: 0; }
+.panel.teacher .small { font-size: 16px; }
+.panel.teacher .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.panel.teacher a.choice { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 /* 처음 화면: 메뉴 + 순위 카드를 나란히 */
 .title-row { display: flex; gap: 20px; width: min(1180px, 94%); align-items: stretch; margin: auto; }
 .title-row > .panel { flex: 1; width: auto; max-width: none; margin: 0; min-width: 0; }
@@ -500,8 +512,9 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=13"></script>
-<script src="scenario.js?v=13"></script>
+<script src="config.js?v=15"></script>
+<script src="scenario.js?v=15"></script>
+<script src="bank.js?v=15"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -523,6 +536,8 @@ function decodeLink(s) {
     // 리더보드 주소는 구글 Apps Script 웹 앱만 받는다 (엉뚱한 곳으로 기록이 가지 않게)
     if (typeof o.g === "string" && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(o.g)) out.gasUrl = o.g;
     if (typeof o.d === "string" && /^[0-9a-f]{64}$/.test(o.d)) out.debugHash = o.d;
+    // 기록 시트: 구글 시트 ID 만 받는다 (선생님 창의 '기록 시트 열기')
+    if (typeof o.h === "string" && /^[\w-]{20,100}$/.test(o.h)) out.sheetUrl = "https://docs.google.com/spreadsheets/d/" + o.h + "/edit";
     return out;
   } catch (e) { return null; }
 }
@@ -1694,6 +1709,19 @@ function hitBoss(text, sound = "hit") {
 }
 // 보너스 문제: 이 장에서 고르지 않은 루트의 판정 문항 중 하나
 // 갈림길 한쪽(route)의 판정 문항 목록. other=true 면 고르지 않은 쪽
+// ---------- 문제은행 (bank.js) ----------
+// 같은 칸이라도 학생(반·번호)·모드·도전 횟수마다 원본 또는 변형 문제 중 하나. 같은 조건이면 늘 같은 문제
+function pickVariant(key, q, text) {
+  const list = (typeof BANK !== "undefined" && key && BANK[key]) || [];
+  if (!list.length) return { q, text };
+  const seed = `${S.classCode}|${S.number}|${S.mode}|${key}`;
+  let h = 2166136261;                       // FNV-1a
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const n = (h >>> 0) % (list.length + 1);
+  if (n === 0) return { q, text };
+  const v = list[n - 1];
+  return { q: { ...q, ...v.question }, text: v.text };
+}
 function routeChecks(ch, other) {
   const branch = Object.values(SCENARIO.scenes).find(s => s.chapter === ch && s.kind === "branch");
   if (!branch) return [];
@@ -1705,7 +1733,7 @@ function routeChecks(ch, other) {
   while (id && !id.startsWith("@") && guard++ < 50) {
     const s = SCENARIO.scenes[id];
     if (!s || s.kind === "boss") break;
-    if (s.kind === "check") list.push(s);
+    if (s.kind === "check") list.push({ ...s, id });
     id = s.next;
   }
   return list;
@@ -1728,7 +1756,8 @@ async function exploreOther(sc) {
     await waitNext("🧭 다른 길 탐사");
     for (const s of list) {
       elChoices.innerHTML = "";
-      await askQuestion(s.question, { speaker: s.speaker, text: s.text, place: s.place, tag: "🧭 다른 길" }, { bonus: true });
+      const v = pickVariant(s.id, s.question, s.text);
+      await askQuestion(v.q, { speaker: s.speaker, text: v.text, place: s.place, tag: "🧭 다른 길" }, { bonus: true });
     }
     elChoices.innerHTML = "";
     await say("퐁", bossText(L.exploreEnd, sc.boss.name));
@@ -1759,9 +1788,10 @@ async function runBoss(sc) {
     SND.sfx("hit");
     return bossText(L.counter, boss.name);
   };
-  for (const q of sc.questions) {
+  for (const q0 of sc.questions) {
     elChoices.innerHTML = "";
-    await askQuestion(q, { speaker: sc.speaker, text: q.text, place: boss.name, tag: q.tag }, { onHit, onCounter });
+    const v = pickVariant(q0.id, q0, q0.text), q = v.q;
+    await askQuestion(q, { speaker: sc.speaker, text: v.text, place: boss.name, tag: q0.tag }, { onHit, onCounter });
   }
 
   // HP 가 남았으면 보너스 문제 1개
@@ -1842,7 +1872,8 @@ async function goScene(id) {
       return goScene(sc.next);
     }
     case "check": {
-      await askQuestion(sc.question, sc);
+      const v = pickVariant(id, sc.question, sc.text);
+      await askQuestion(v.q, { ...sc, text: v.text });
       return goScene(sc.next);
     }
     case "boss": {
@@ -2333,6 +2364,36 @@ async function loadMiniBoard(cls) {
   body.innerHTML = `<ol class="mb-list">${r.rows.slice(0, 5).map(x =>
     `<li><span class="rk">${medal(x.rank)}</span><span class="nm">${escapeHtml(x.nickname)}</span><span class="sc">${x.score}점</span></li>`).join("")}</ol>`;
 }
+// ---------- 선생님 창: 모든 반 순위 + 기록 시트 + 안내 ----------
+async function showTeacher() {
+  const layer = $("menu-layer");
+  const sheet = CONFIG.sheetUrl
+    ? `<a class="choice" href="${escapeHtml(CONFIG.sheetUrl)}" target="_blank" rel="noopener">📊 기록 시트 열기</a>` : "";
+  const cards = LB_ON
+    ? `<div class="t-grid">${CONFIG.classes.map((c, i) =>
+        `<div class="t-card"><h3>${escapeHtml(c)}</h3><div class="t-body" data-i="${i}"><p class="muted">불러오는 중…</p></div></div>`).join("")}</div>`
+    : `<p class="muted">이 링크는 리더보드를 켜지 않았어요. 안내 페이지에서 리더보드 주소를 넣어 반 링크를 만들면 반별 순위가 여기 나와요.</p>`;
+  layer.innerHTML = `<div class="panel teacher">
+    <h2>🧑‍🏫 선생님</h2>
+    ${cards}
+    ${LB_ON && !CONFIG.sheetUrl ? '<p class="muted small">반 링크를 만들 때 <b>기록 시트 주소</b>를 넣으면 여기서 시트를 바로 열 수 있어요.</p>' : ""}
+    <div class="row">${sheet}<a class="choice" href="guide.html" target="_blank" rel="noopener">📖 선생님 안내</a>
+      <button class="choice primary" id="t-close">닫기</button></div></div>`;
+  layer.classList.add("show");
+  $("t-close").onclick = () => layer.classList.remove("show");
+  if (!LB_ON) return;
+  const medal = n => ["🥇", "🥈", "🥉"][n - 1] || n;
+  await Promise.all(CONFIG.classes.map(async (c, i) => {
+    const r = await api("top", { class: c, number: 0 });
+    const body = layer.querySelector(`.t-body[data-i="${i}"]`);
+    if (!body) return;
+    if (!r.ok) { body.innerHTML = `<p class="muted">${escapeHtml(lbMessage(r.error))}</p>`; return; }
+    if (!r.rows.length) { body.innerHTML = '<p class="muted">기록 없음</p>'; return; }
+    body.innerHTML = `<ol class="mb-list">${r.rows.slice(0, 5).map(x =>
+      `<li><span class="rk">${medal(x.rank)}</span><span class="nm">${escapeHtml(x.nickname)}</span><span class="sc">${x.score}</span></li>`).join("")}</ol>
+      <p class="muted small">기록 ${r.total}명</p>`;
+  }));
+}
 async function showBoard(cls, myNum) {
   const layer = $("menu-layer");
   const tabs = CONFIG.classes.map(c =>
@@ -2434,8 +2495,9 @@ function showTitle() {
       <button class="choice ${lastBtn ? "" : "primary"}" id="t-new">🌱 시작하기</button>
       <button class="choice" id="t-code">📝 이어하기 코드 입력</button>
     </div>
-    <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <a href="guide.html" target="_blank" rel="noopener">선생님 안내</a></p></div>${LB_ON ? miniBoardHtml() + "</div>" : ""}`;
+    <p class="credit">만든 사람: 고라니쌤 · 그림: AI(Gemini) 생성 · CC BY-NC-SA 4.0 · <button class="link-btn" id="t-teacher">🧑‍🏫 선생님</button></p></div>${LB_ON ? miniBoardHtml() + "</div>" : ""}`;
   if (LB_ON) loadMiniBoard(miniBoardClass(last0));
+  $("t-teacher").onclick = showTeacher;
   if (lastBtn) $("t-last").onclick = () => showLogin(last);
   $("t-new").onclick = () => showLogin(null);
   $("t-code").onclick = showCodeInput;

@@ -19,7 +19,7 @@
 ## 기술 규칙
 
 - 순수 HTML / CSS / JS (프레임워크·빌드 도구 없음), GitHub Pages로 배포
-- 파일: `index.html`(화면+엔진), `scenario.js`(데이터만), `config.js`(기본값: 마을 이름·반·별명·테스트 해시), `guide.html`(선생님 안내·반 링크 만들기·QR), `gas/Code.gs`(리더보드), `assets/`(그림 webp)
+- 파일: `index.html`(화면+엔진), `scenario.js`(데이터만), `bank.js`(문제은행 변형 문항, 데이터만), `config.js`(기본값: 마을 이름·반·별명·테스트 해시), `guide.html`(선생님 안내·반 링크 만들기·QR), `gas/Code.gs`(리더보드), `assets/`(그림 webp)
 - 선생님별 설정(마을 이름·반·번호·GAS 주소·테스트 단어 해시)은 반 링크 `?s=` 가 `config.js` 기본값을 덮어쓴다 (`docs/decisions.md` 7장)
 - `scenario.js`에는 데이터만 둔다. 교사가 이 파일만 고쳐도 문항이 바뀌어야 한다.
 - 코드 주석은 한국어

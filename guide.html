@@ -88,7 +88,7 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
     <div class="chap"><i style="background:#2f6aa8"></i><span>3장 기체 연구소 — 여러 가지 기체</span><code>4과15-01~03</code></div>
     <div class="chap"><i style="background:#2c6e7a"></i><span>4장 바닷가 마을 — 기후변화와 우리 생활</span><code>4과16-01~03</code></div>
   </div>
-  <p style="margin-top:12px">장마다 문항 7~9개, 모두 30문항입니다. 정답이면 점수, 틀리면 해설을 읽고 주사위로 한 번 더 기회를 얻습니다. 틀릴 때마다 다음 주사위가 어려워지고(4→5→6 이상), 보스전에서 틀리면 보스가 반격해 ❤️가 줄어듭니다. 3문제 연속으로 맞히면 탐사 노트(힌트)를 받습니다. ❤️가 다 떨어지면 그 장 처음으로 돌아갑니다(그 장 점수만 사라지고 다른 크리스털은 그대로).</p>
+  <p style="margin-top:12px">장마다 문항 7~9개, 모두 30문항입니다. 정답이면 점수, 틀리면 해설을 읽고 주사위로 한 번 더 기회를 얻습니다. 같은 칸이라도 학생마다 문제은행에서 다른 문제가 나옵니다(칸마다 2~3가지, 번호로 정해짐). 틀릴 때마다 다음 주사위가 어려워지고(4→5→6 이상), 보스전에서 틀리면 보스가 반격해 ❤️가 줄어듭니다. 3문제 연속으로 맞히면 탐사 노트(힌트)를 받습니다. ❤️가 다 떨어지면 그 장 처음으로 돌아갑니다(그 장 점수만 사라지고 다른 크리스털은 그대로).</p>
 </section>
 
 <section id="link">
@@ -115,6 +115,10 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
     <label for="f-gas">리더보드 주소 <span style="font-weight:400;color:var(--muted)">(선택)</span></label>
     <input id="f-gas" placeholder="https://script.google.com/macros/s/…/exec">
     <div class="hint">비워 두면 리더보드 없이, 비밀번호 없이 바로 시작합니다. 설정 방법은 <a href="#board">아래 안내</a></div>
+
+    <label for="f-sheet">기록 시트 주소 <span style="font-weight:400;color:var(--muted)">(선택)</span></label>
+    <input id="f-sheet" placeholder="https://docs.google.com/spreadsheets/d/…">
+    <div class="hint">넣으면 게임 처음 화면의 <b>🧑‍🏫 선생님</b> 창에서 시트를 바로 엽니다. 시트는 선생님 구글 계정으로만 열리니 학생 링크에 들어가도 괜찮습니다</div>
 
     <span></span><div><button class="btn" id="f-make">링크 만들기</button><div class="err" id="f-err"></div></div>
   </div>
@@ -209,7 +213,7 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   <p id="feedback" hidden><a class="btn sub" id="feedback-link" target="_blank" rel="noopener">오류·의견 보내기</a></p>
   <h3>바뀐 내용</h3>
   <table>
-    <tr><td class="code">2026-12</td><td>커뮤니티 공개. 반 링크 만들기, 마을 이름 바꾸기, 리더보드 없이 쓰기, 제목 글꼴 함렛, 반 목록 변경 경고, 배경 음악·효과음(끄기 버튼), 다른 길 탐사(42문항), 해설 읽기 시간, ⭐ 도전 모드, 처음 화면 우리 반 1~5위, 보스 반격·주사위 단계·콤보, ❤️ 0이면 장 처음부터, 소리 버튼 모든 화면</td></tr>
+    <tr><td class="code">2026-12</td><td>커뮤니티 공개. 반 링크 만들기, 마을 이름 바꾸기, 리더보드 없이 쓰기, 선생님 창(모든 반 순위·기록 시트), 제목 글꼴 함렛, 반 목록 변경 경고, 배경 음악·효과음(끄기 버튼), 다른 길 탐사(42문항), 해설 읽기 시간, ⭐ 도전 모드, 처음 화면 우리 반 1~5위, 보스 반격·주사위 단계·콤보, 문제은행(83문항), 선생님 창, ❤️ 0이면 장 처음부터, 소리 버튼 모든 화면</td></tr>
   </table>
 </section>
 
@@ -452,9 +456,13 @@ $("f-make").onclick = () => {
   if (gas && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gas))
     return err.textContent = "리더보드 주소는 https://script.google.com/macros/s/…/exec 형태여야 해요.";
   const word = $("f-word").value.trim();
+  const sheetRaw = $("f-sheet").value.trim();
+  const sheetId = (/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]{20,100})/.exec(sheetRaw) || [])[1];
+  if (sheetRaw && !sheetId) return err.textContent = "기록 시트 주소는 https://docs.google.com/spreadsheets/d/… 형태여야 해요.";
 
   const cfg = { t: town, c: classes, m: max };
   if (gas) cfg.g = gas;
+  if (sheetId) cfg.h = sheetId;
   if (word) cfg.d = debugHashOf(word);
   const url = GAME_URL + "?s=" + b64url(cfg);
   $("o-url").textContent = url;
