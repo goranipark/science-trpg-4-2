@@ -409,6 +409,12 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 .codebox .label { font-size: 18px; color: #475569; }
 .codebox .code { font-size: 40px; font-weight: 700; letter-spacing: 6px; color: var(--ink); -webkit-user-select: all; user-select: all; }
 /* HUD 메뉴 버튼 */
+/* 해설 읽는 동안: 버튼이 왼쪽부터 차오르고, 다 차면 눌린다 */
+#actions .action.wait { position: relative; overflow: hidden; opacity: .75; cursor: default; }
+#actions .action.wait::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%;
+  background: rgba(255,255,255,.85); transform-origin: left; animation: fillbar var(--wait) linear forwards; }
+@keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.chal-tag { display: inline-block; margin-bottom: 8px; padding: 4px 14px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 18px; font-weight: 700; }
 #hud-snd { width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px; background: transparent; font-size: 20px; line-height: 1; }
 #hud-menu {
   width: 44px; height: 40px; border: 2px solid rgba(255,255,255,.6); border-radius: 10px;
@@ -472,8 +478,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=9"></script>
-<script src="scenario.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="scenario.js?v=10"></script>
 <script>
 // =============================================================
 // 반 링크 설정 (?s=…) — guide.html 에서 만든 링크의 설정으로 CONFIG 를 덮어쓴다.
@@ -581,6 +587,8 @@ function newState() {
     routes: {},                  // { 1: "A", ... }
     records: [],                 // 4장 결정 record 문구
     unlockSeen: false,           // 4장 해금 연출을 이미 봤는지
+    explored: [],                // 보스 앞 '다른 길 탐사'를 마친 장
+    mode: "normal",              // "normal" 또는 "challenge"(도전 모드: 체력 3, 힌트 없음, 주사위 5 이상)
     chapter: 0,
     sceneId: null,
     playSec: 0,                  // 플레이 시간(초)
@@ -588,6 +596,12 @@ function newState() {
   };
 }
 let S = newState();
+
+// ---------- 도전 모드 규칙 ----------
+const isChallenge = () => S.mode === "challenge";
+const maxHp = () => isChallenge() ? 3 : 5;
+const diceWin = () => isChallenge() ? 5 : 4;    // 주사위 이 숫자 이상이면 성공
+const READ_DELAY = 2500;                        // 해설을 읽도록 [다음] 버튼을 늦게 켜는 시간(ms)
 
 // 최대 점수: 장마다 A 루트를 따라가며 판정 문항 수 × 10 (교사가 문항을 바꿔도 자동 계산)
 const MAX_SCORE = (() => {
@@ -1140,12 +1154,13 @@ function gemHtml(ch, cls = "") {
 function renderHud() {
   const hud = $("hud");
   hud.classList.toggle("hidden", S.chapter === null);
-  $("hud-hp").textContent = "❤️".repeat(S.hp) + "🤍".repeat(Math.max(0, 5 - S.hp));
+  $("hud-hp").textContent = "❤️".repeat(S.hp) + "🤍".repeat(Math.max(0, maxHp() - S.hp));
   $("hud-rec").textContent = `🌱 ${recovery()}%`;
   $("hud-note").textContent = `📒×${S.notes}`;
   $("hud-crystal").innerHTML = Object.keys(SCENARIO.chapters).map(Number).map(c => S.cleared.includes(c) ? gemHtml(c) : "○").join("");
   const ch = SCENARIO.chapters[S.chapter];
-  $("hud-chap").textContent = ch ? `${ch.emoji} ${ch.title}` : "";
+  $("hud-chap").textContent = (isChallenge() ? "⭐ 도전 · " : "") + (ch ? `${ch.emoji} ${ch.title}` : "");
+  $("hud-note").hidden = isChallenge();   // 도전 모드는 힌트 없음
 }
 // HUD 한 칸을 잠깐 움직여 변화를 알림. kind: "pop"(늘어남) / "hit"(줄어듦)
 function bump(id, kind) {
@@ -1237,14 +1252,15 @@ function say(speaker, text, opts = {}) {
 }
 
 // 대화창을 누르거나 [다음]을 누를 때까지 기다림
-function waitNext(label = "다음 ▶") {
+// delay(ms)를 주면 그동안 버튼이 차오르기만 하고 눌리지 않는다 (해설 읽을 시간)
+function waitNext(label = "다음 ▶", delay = 0) {
   const g = GEN;
   return new Promise(resolve => {
     elActions.innerHTML = "";
     const btn = document.createElement("button");
     btn.className = "action"; btn.textContent = label;
     const go = () => {
-      if (g !== GEN) return;
+      if (g !== GEN || btn.disabled) return;
       dialogClick = null;
       elActions.innerHTML = "";
       resolve();
@@ -1252,7 +1268,11 @@ function waitNext(label = "다음 ▶") {
     btn.onclick = go;
     elActions.appendChild(btn);
     dialogClick = go;     // 대화창을 눌러도 넘어감
-    btn.focus();
+    if (delay > 0) {
+      btn.disabled = true; btn.classList.add("wait");
+      btn.style.setProperty("--wait", delay + "ms");
+      setTimeout(() => { btn.disabled = false; btn.classList.remove("wait"); btn.focus(); }, delay);
+    } else btn.focus();
   });
 }
 
@@ -1294,9 +1314,10 @@ async function rollDice() {
   let n = 1 + Math.floor(Math.random() * 6);
   if (DEBUG_DICE) n = DEBUG_DICE === "win" ? 6 : 1;
   die.textContent = n;
-  die.className = "die " + (n >= 4 ? "win" : "lose");
-  msg.textContent = n >= 4 ? "아슬아슬 성공!" : "실패… ❤️ −1";
-  SND.sfx(n >= 4 ? "diceWin" : "diceLose");
+  const win = n >= diceWin();
+  die.className = "die " + (win ? "win" : "lose");
+  msg.textContent = win ? "아슬아슬 성공!" : "실패… ❤️ −1";
+  SND.sfx(win ? "diceWin" : "diceLose");
   await wait(1300);
   if (g !== GEN) return new Promise(() => {});   // 굴리는 사이 화면을 옮겼으면 여기서 멈춤
   layer.classList.remove("show");
@@ -1357,6 +1378,7 @@ async function askQuestion(q, header, opts = {}) {
 // 한 문항에 1번만. canUse(): 지금 쓸 수 있는지, apply(): 힌트 효과
 function addHint(canUse, apply) {
   const b = document.createElement("button");
+  if (isChallenge()) return b;   // 도전 모드: 힌트 버튼을 붙이지 않음
   b.className = "hint-pill"; b.textContent = `📒 힌트 (${S.notes})`;
   elDialog.appendChild(b);    // 판정하면 대화창 내용이 바뀌면서 함께 사라진다
   b.disabled = S.notes <= 0 || !canUse();
@@ -1383,15 +1405,15 @@ async function judge(correct, explain, opts = {}) {
     elDialog.innerHTML = `<div class="result-head ok">✨ 정답! +10점</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-rec", "pop");
     if (opts.onHit) opts.onHit(1, 1 + Math.floor(Math.random() * 6));   // 정답 데미지 (주사위 숫자는 연출용)
-    await waitNext();
+    await waitNext("다음 ▶", READ_DELAY);
     return { correct: true, dice: 0 };
   }
   SND.sfx("wrong");
   elDialog.className = "bad";
   elDialog.innerHTML = `<div class="result-head bad">아쉬워! 해설을 읽어 보자</div><div class="explain">${fmt(explain)}</div>`;
-  await waitNext("🎲 주사위 굴리기");
+  await waitNext("🎲 주사위 굴리기", READ_DELAY);
   const n = await rollDice();
-  if (n >= 4) {
+  if (n >= diceWin()) {
     addScore(5);
     elDialog.innerHTML = `<div class="result-head" style="color:#a16207">🎲 ${n}! 아슬아슬 성공! +5점</div><div class="explain">${fmt(explain)}</div>`;
     renderHud(); bump("hud-rec", "pop");
@@ -1412,12 +1434,12 @@ async function judgeBonus(correct, explain) {
   const L = SCENARIO.bossLines;
   let head;
   if (correct) {
-    if (S.hp < 5) { S.hp++; head = L.bonusOk; renderHud(); bump("hud-hp", "pop"); SND.sfx("heal"); }
+    if (S.hp < maxHp()) { S.hp++; head = L.bonusOk; renderHud(); bump("hud-hp", "pop"); SND.sfx("heal"); }
     else { head = L.bonusFull; SND.sfx("correct"); }
   } else { head = L.bonusBad; SND.sfx("wrong"); }
   elDialog.className = correct ? "ok" : "bad";
   elDialog.innerHTML = `<div class="result-head ${correct ? "ok" : "bad"}">${escapeHtml(head)}</div><div class="explain">${fmt(explain)}</div>`;
-  await waitNext();
+  await waitNext("다음 ▶", READ_DELAY);
   return { correct, dice: 0 };
 }
 
@@ -1561,6 +1583,7 @@ function bossText(line, name) {
   const last = name.charCodeAt(name.length - 1);
   const has = last >= 0xAC00 && last <= 0xD7A3 && (last - 0xAC00) % 28 !== 0;
   return line.replace(/\{보스:이\}/g, name + (has ? "이" : "가"))
+             .replace(/\{보스:와\}/g, name + (has ? "과" : "와"))
              .replace(/\{보스:을\}/g, name + (has ? "을" : "를"))
              .replace(/\{보스\}/g, name);
 }
@@ -1588,19 +1611,49 @@ function hitBoss(text, sound = "hit") {
   SND.sfx(sound);
 }
 // 보너스 문제: 이 장에서 고르지 않은 루트의 판정 문항 중 하나
-function pickBonus(ch) {
+// 갈림길 한쪽(route)의 판정 문항 목록. other=true 면 고르지 않은 쪽
+function routeChecks(ch, other) {
   const branch = Object.values(SCENARIO.scenes).find(s => s.chapter === ch && s.kind === "branch");
-  if (!branch) return null;
-  const other = branch.options.find(o => o.route !== S.routes[ch]) || branch.options[0];
+  if (!branch) return [];
+  const opt = other
+    ? branch.options.find(o => o.route !== S.routes[ch]) || branch.options[0]
+    : branch.options.find(o => o.route === S.routes[ch]) || branch.options[0];
   const list = [];
-  let id = other.next, guard = 0;
+  let id = opt.next, guard = 0;
   while (id && !id.startsWith("@") && guard++ < 50) {
     const s = SCENARIO.scenes[id];
     if (!s || s.kind === "boss") break;
     if (s.kind === "check") list.push(s);
     id = s.next;
   }
+  return list;
+}
+// 보스 보너스 문제: 이번에 지나온 길의 문항 중 하나 (다른 길은 탐사 관문에서 이미 풀었으므로 복습)
+function pickBonus(ch) {
+  const list = routeChecks(ch, false);
   return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+}
+// 보스 앞 '다른 길 탐사': 고르지 않은 갈림길의 판정 문항을 모두 푼다.
+// 점수는 없고(만점 300 유지), 맞히면 ❤️ +1. 오답이어도 해설만 보고 넘어감.
+async function exploreOther(sc) {
+  const ch = sc.chapter, L = SCENARIO.bossLines;
+  if (!S.explored) S.explored = [];
+  if (S.explored.includes(ch)) return;
+  const list = routeChecks(ch, true);
+  if (list.length) {
+    elChoices.innerHTML = "";
+    await say("퐁", bossText(L.explore, sc.boss.name), { place: "갈림길" });
+    await waitNext("🧭 다른 길 탐사");
+    for (const s of list) {
+      elChoices.innerHTML = "";
+      await askQuestion(s.question, { speaker: s.speaker, text: s.text, place: s.place, tag: "🧭 다른 길" }, { bonus: true });
+    }
+    elChoices.innerHTML = "";
+    await say("퐁", bossText(L.exploreEnd, sc.boss.name));
+    await waitNext();
+  }
+  S.explored.push(ch);
+  save();
 }
 async function runBoss(sc) {
   const boss = sc.boss, L = SCENARIO.bossLines;
@@ -1702,6 +1755,7 @@ async function goScene(id) {
       return goScene(sc.next);
     }
     case "boss": {
+      await exploreOther(sc);
       await runBoss(sc);
       return goScene(sc.next);
     }
@@ -1715,7 +1769,7 @@ async function enterChapter(ch) {
   setChapter(ch);
   const job = SCENARIO.jobs.find(j => j.id === S.job);
   // 직업 보너스: 해당 장에 처음 들어갈 때 노트 +1 + 도입 한 줄
-  if (job && job.bonusChapter === ch && !S.bonusTaken.includes(ch)) {
+  if (job && job.bonusChapter === ch && !S.bonusTaken.includes(ch) && !isChallenge()) {
     S.bonusTaken.push(ch); S.notes++; renderHud(); bump("hud-note", "pop");
     clearUI();
     await say("퐁", `${c.jobLine} (📒 탐사 노트 +1)`);
@@ -1854,6 +1908,7 @@ async function showEnding(opts = {}) {
     return `<div class="stat"><b>${S.correct[c]}/${chapterQuestionCount(c)}</b><span>${C.emoji} ${escapeHtml(C.title)}</span></div>`;
   }).join("");
   elStage.innerHTML = `<div class="panel ending">
+    ${isChallenge() ? '<div class="chal-tag">⭐ 도전 모드 완주!</div>' : ""}
     <h1>${end.emoji} ${escapeHtml(end.title)}</h1>
     ${S.records.length ? `<div class="choice-line">🏘️ ${escapeHtml(decisionLine())}</div>` : ""}
     <div class="stats">
@@ -1872,6 +1927,8 @@ async function showEnding(opts = {}) {
     if (!confirm("처음부터 다시 할까? 다른 길(루트)로 가 볼 수도 있어!")) return;
     startNew(S.classCode, S.number);
   };
+  const chal = makeAction("⭐ 도전 모드", "primary");
+  chal.onclick = () => startChallenge(S.classCode, S.number);
 }
 
 // =============================================================
@@ -1886,7 +1943,8 @@ async function showEnding(opts = {}) {
 const CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";   // 31글자
 const CODE_LEN = 8;
 const CODE_M = BigInt(CODE_CHARS.length) ** BigInt(CODE_LEN);
-const CODE_MUL = 1103515245n, CODE_ADD = 12345n;   // 뒤섞기용 (31의 배수가 아니어야 함)
+const CODE_MUL = 1103515245n, CODE_ADD = 12345n;
+const CODE_CHAL = 3571n;   // 도전 모드 표시: 오타 검사 값에 더함   // 뒤섞기용 (31의 배수가 아니어야 함)
 
 // 코드에 담는 칸들: [이름, 경우의 수]
 function codeFields() {
@@ -1928,7 +1986,7 @@ function makeCode(st = S) {
   let x = 0n, range = 1n;
   for (const [name, n] of fields) { x = x * BigInt(n) + BigInt(v[name]); range *= BigInt(n); }
   const chk = CODE_M / range;                 // 오타 검사 값의 경우의 수
-  const y = x * chk + (x * 7919n + 104729n) % chk;
+  const y = x * chk + (x * 7919n + 104729n + (st.mode === "challenge" ? CODE_CHAL : 0n)) % chk;
   let z = (y * CODE_MUL + CODE_ADD) % CODE_M;
   let s = "";
   for (let i = 0; i < CODE_LEN; i++) { s = CODE_CHARS[Number(z % 31n)] + s; z /= 31n; }
@@ -1945,7 +2003,11 @@ function readCode(text) {
   const range = fields.reduce((r, [, n]) => r * BigInt(n), 1n);
   const chk = CODE_M / range;
   let x = y / chk;
-  if (x >= range || y % chk !== (x * 7919n + 104729n) % chk) return null;
+  if (x >= range) return null;
+  let mode;
+  if (y % chk === (x * 7919n + 104729n) % chk) mode = "normal";
+  else if (y % chk === (x * 7919n + 104729n + CODE_CHAL) % chk) mode = "challenge";
+  else return null;
   const v = {};
   for (let i = fields.length - 1; i >= 0; i--) {
     const [name, n] = fields[i];
@@ -1958,6 +2020,7 @@ function readCode(text) {
   st.score = v.score * 5;
   st.hp = v.hp + 1;
   st.notes = v.notes;
+  st.mode = mode;
   for (const ch of codeChapters()) {
     const c = v["ch" + ch];
     if (!c) continue;
@@ -2105,7 +2168,7 @@ function endingPayload() {
   const chs = Object.keys(SCENARIO.chapters).map(Number);
   const p = {
     class: S.classCode, number: S.number, pin: PIN,
-    nickname: nickname(), job: S.job, score: S.score, recovery: rec, ending: end.title,
+    nickname: (isChallenge() ? "⭐ " : "") + nickname(), job: S.job, score: S.score, recovery: rec, ending: end.title,
     route: chs.map(c => S.routes[c] || "").join(""),
     playMinutes: Math.round(S.playSec / 60)
   };
@@ -2237,7 +2300,7 @@ function showTitle() {
   const otherNote = hasOtherLinkSave()
     ? '<p class="note">이 크롬북에 다른 반 링크로 하던 모험이 있어. 선생님이 준 반 링크(QR)로 들어오면 이어서 할 수 있어.</p>' : "";
   const lastBtn = last && last.sceneId !== "@ending"
-    ? `<button class="choice primary" id="t-last">▶ 이어서 하기<small>${escapeHtml(last.classCode)} ${last.number}번 · ${escapeHtml(nickname(last.classCode, last.number))}</small></button>` : "";
+    ? `<button class="choice primary" id="t-last">▶ 이어서 하기<small>${last.mode === "challenge" ? "⭐ 도전 · " : ""}${escapeHtml(last.classCode)} ${last.number}번 · ${escapeHtml(nickname(last.classCode, last.number))}</small></button>` : "";
   elStage.innerHTML = `<div class="panel has-snd">
     <button class="snd-btn" id="t-snd"></button>
     <h1>${escapeHtml(CONFIG.title)}</h1>
@@ -2312,10 +2375,12 @@ function afterLogin(cls, num) {
       <p>${escapeHtml(nickname(cls, num))} · 점수 ${saved.score}점 · 마을 회복도 ${Math.round(saved.score / MAX_SCORE * 100)}%</p>
       <div class="row">
         <button class="choice" id="a-end">엔딩 다시 보기</button>
-        <button class="choice primary" id="a-new">▶ 새로 시작하기</button>
+        <button class="choice" id="a-new">새로 시작하기</button>
+        <button class="choice primary" id="a-ch">⭐ 도전 모드</button>
       </div></div>`;
     $("a-end").onclick = () => { S = saved; showEnding({ quick: true }); };
     $("a-new").onclick = () => startNew(cls, num);
+    $("a-ch").onclick = () => startChallenge(cls, num);
     return;
   }
   if (saved) {
@@ -2335,11 +2400,18 @@ function afterLogin(cls, num) {
   }
   startNew(cls, num);
 }
-function startNew(cls, num) {
+function startNew(cls, num, mode = "normal") {
   clearSave(cls, num);
   S = newState();
   S.classCode = cls; S.number = num;
+  if (mode === "challenge") { S.mode = "challenge"; S.hp = 3; S.notes = 0; }
+  renderHud();
   goScene("P-1");
+}
+// 도전 모드 안내 후 시작 (엔딩을 한 번 본 학생에게 열림)
+function startChallenge(cls, num) {
+  if (!confirm("⭐ 도전 모드\n체력 3개, 힌트 없음, 주사위는 5 이상이어야 성공이야.\n지금 저장은 지워지고 처음부터 시작해. 해 볼까?")) return;
+  startNew(cls, num, "challenge");
 }
 
 // 이어하기 코드 입력

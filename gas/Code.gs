@@ -188,7 +188,9 @@ function submit(d) {
       if (String(vals[i][1]) === c.cls && Number(vals[i][2]) === c.num) { at = i + 1; break; }
     }
     if (!at) { sheet.appendRow(row); best = true; }
-    else if (score > Number(vals[at - 1][5])) {   // 더 높을 때만 바꿈 (같으면 먼저 세운 기록 유지)
+    else if (score > Number(vals[at - 1][5]) ||
+             (score === Number(vals[at - 1][5]) && nickname.indexOf("⭐") === 0 && String(vals[at - 1][3]).indexOf("⭐") !== 0)) {
+      // 더 높을 때만 바꿈. 같은 점수면 먼저 세운 기록 유지, 단 도전 모드(⭐)로 같은 점수를 내면 ⭐ 기록으로
       sheet.getRange(at, 1, 1, row.length).setValues([row]); best = true;
     }
   } finally { lock.releaseLock(); }
