@@ -57,6 +57,13 @@ td.code { white-space: nowrap; color: var(--muted); font-variant-numeric: tabula
 .chap { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: baseline; }
 .chap + .chap { margin-top: 4px; }
 .chap i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+/* 업데이트 내역 */
+#updates h2 { display: flex; align-items: center; gap: 12px; }
+#updates .toggle { min-height: 40px; padding: 4px 14px; font-size: 16px; }
+#updates details { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; margin-top: 8px; }
+#updates summary { cursor: pointer; font-weight: 600; }
+#updates details ul { margin: 8px 0 4px 20px; }
+#updates .new { font-size: 14px; font-weight: 600; color: #fff; background: var(--point); border-radius: 8px; padding: 1px 8px; margin-left: 6px; }
 footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--muted); font-size: 16px; }
 @media (max-width: 720px) {
   .form, .out { grid-template-columns: 1fr; }
@@ -78,6 +85,15 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
 </div></div></header>
 
 <main>
+
+<section id="updates">
+  <h2>업데이트 내역 <button class="btn sub toggle" id="upd-toggle" aria-expanded="true">숨기기</button></h2>
+  <div id="upd-body">
+    <details open><summary>2026-12-15 <span class="new">최근</span></summary><ul><li>❤️가 다 떨어지면 <b>부활 퀴즈</b>: 앞에서 틀린 문제를 맞히면 그 자리에서 이어 감(−30점), 틀리면 그 장 처음부터</li><li>문제은행 검토 반영: 기체 발생 실험 문항을 성질·쓰임 문항으로, 너무 뻔한 오답 보기 교체</li></ul></details>
+    <details><summary>2026-12-14</summary><ul><li><b>문제은행</b>(83문항): 같은 칸이라도 학생마다 다른 문제</li><li>처음 화면 <b>🧑‍🏫 선생님</b> 창: 모든 반 1~5위, 기록 시트 열기</li><li>보스 반격·주사위 단계(틀릴수록 어려워짐)·3연속 정답 콤보</li><li>❤️ 0이면 그 장 처음부터(도전 모드는 맨 처음부터)</li><li>소리 켜기/끄기 버튼을 모든 화면에</li><li>처음 화면에 우리 반 1~5위</li><li>다른 길 탐사(42문항), 해설 읽기 시간, ⭐ 도전 모드</li><li>배경 음악·효과음</li></ul></details>
+    <details><summary>2026-12-11</summary><ul><li>커뮤니티 공개: 반 링크 만들기, 마을 이름 바꾸기, 리더보드 없이 쓰기</li><li>제목 글꼴 함렛, 반 목록 변경 경고</li><li>보스·퐁·크리스털 그림, 화면 다듬기</li></ul></details>
+  </div>
+</section>
 
 <section id="range">
   <h2>교육과정 범위</h2>
@@ -211,16 +227,22 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   <p>배경과 캐릭터 그림은 AI(Google Gemini)로 생성했습니다. 문항을 고치고 싶으면 <a href="https://github.com/goranipark/science-trpg-4-2" target="_blank" rel="noopener">GitHub 저장소</a>를 복사해 <code>scenario.js</code>만 고치면 됩니다.</p>
   <p>만든 사람: 고라니쌤</p>
   <p id="feedback" hidden><a class="btn sub" id="feedback-link" target="_blank" rel="noopener">오류·의견 보내기</a></p>
-  <h3>바뀐 내용</h3>
-  <table>
-    <tr><td class="code">2026-12</td><td>커뮤니티 공개. 반 링크 만들기, 마을 이름 바꾸기, 리더보드 없이 쓰기, 선생님 창(모든 반 순위·기록 시트), 제목 글꼴 함렛, 반 목록 변경 경고, 배경 음악·효과음(끄기 버튼), 다른 길 탐사(42문항), 해설 읽기 시간, ⭐ 도전 모드, 처음 화면 우리 반 1~5위, 보스 반격·주사위 단계·콤보, 문제은행(83문항), 선생님 창, ❤️ 0이면 부활 퀴즈 → 장 처음부터, 소리 버튼 모든 화면</td></tr>
-  </table>
 </section>
 
 </main>
 <footer>마을을 구하라 · 4학년 2학기 과학 복습 · CC BY-NC-SA 4.0 · 만든 사람: 고라니쌤</footer>
 
 <script>
+// 업데이트 내역 숨기기/보이기 (선택은 이 기기에 기억)
+(() => {
+  const btn = document.getElementById("upd-toggle"), body = document.getElementById("upd-body");
+  const set = open => { body.hidden = !open; btn.textContent = open ? "숨기기" : "보이기"; btn.setAttribute("aria-expanded", open); };
+  let open = true;
+  try { open = localStorage.getItem("hjtrpg-guide-upd") !== "hide"; } catch (e) {}
+  set(open);
+  btn.onclick = () => { open = body.hidden; set(open); try { localStorage.setItem("hjtrpg-guide-upd", open ? "show" : "hide"); } catch (e) {} };
+})();
+
 // 의견 보내기 설문 주소 (만들면 여기에 넣기. 비어 있으면 버튼을 숨긴다)
 const FEEDBACK_URL = "";
 if (FEEDBACK_URL) { document.getElementById("feedback").hidden = false; document.getElementById("feedback-link").href = FEEDBACK_URL; }
