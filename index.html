@@ -512,8 +512,8 @@ img.gem.big { height: clamp(70px, 16vh, 130px); vertical-align: middle; filter: 
 </div>
 
 <!-- 파일을 고쳐 올린 뒤 학생 화면에 옛 내용이 보이면 아래 v= 숫자를 바꾼다 (GitHub Pages 캐시는 최대 10분) -->
-<script src="config.js?v=15"></script>
-<script src="scenario.js?v=15"></script>
+<script src="config.js?v=16"></script>
+<script src="scenario.js?v=16"></script>
 <script src="bank.js?v=16"></script>
 <script>
 // =============================================================
@@ -1374,6 +1374,21 @@ async function checkHeal() {
   if (S.hp > 0) return;
   const L = SCENARIO.bossLines, ch = S.chapter, c = SCENARIO.chapters[ch];
   elChoices.innerHTML = ""; elActions.innerHTML = "";
+  // 일반 모드: 먼저 부활 퀴즈. 맞히면 ❤️ 1개로 그 자리에서 계속 (점수 −30)
+  const rq = !isChallenge() && pickReviveQ();
+  if (rq) {
+    SND.sfx("defeat");
+    await say("퐁", L.revive);
+    await waitNext("💧 부활 퀴즈");
+    elChoices.innerHTML = "";
+    const r = await askQuestion(rq.q, { ...rq.header, speaker: "퐁", tag: "💧 부활 퀴즈" }, { revive: true });
+    if (r && r.correct) {
+      S.hp = 1; addScore(-30); renderHud(); bump("hud-hp", "pop");
+      elChoices.innerHTML = "";
+      return;
+    }
+    elChoices.innerHTML = ""; elActions.innerHTML = "";
+  }
   SND.music(null); SND.sfx("defeat");
   if (isChallenge()) {
     await say("퐁", L.fallChallenge);
@@ -1413,7 +1428,11 @@ function restoreChapter(ch) {
 // opts.bonus: 보너스 문제(점수 없음, 맞히면 ❤️+1, 주사위 없음)
 // opts.onHit(dmg, dice): 보스전에서 데미지가 생겼을 때 부름 (정답 1, 주사위 성공 0.5)
 // =============================================================
+// 지금 푸는 문항과 틀린 문항 기록 (부활 퀴즈에 씀, 저장하지 않음)
+let CUR_Q = null;
+const WRONG_Q = [];
 async function askQuestion(q, header, opts = {}) {
+  CUR_Q = { q, header };
   await say(header.speaker, header.text, header);
   if (q.type !== "choice") return askOtherType(q, opts);
 
@@ -1471,6 +1490,7 @@ function addHint(canUse, apply) {
 async function judge(correct, explain, opts = {}) {
   const ch = S.chapter;
   elDialog.hidden = false;
+  if (opts.revive) return judgeRevive(correct, explain);
   if (opts.bonus) return judgeBonus(correct, explain);
   if (correct) {
     addScore(10); S.correct[ch]++;
@@ -1485,6 +1505,7 @@ async function judge(correct, explain, opts = {}) {
     return { correct: true, dice: 0 };
   }
   S.combo = 0;
+  if (CUR_Q) WRONG_Q.push({ ch, ...CUR_Q });
   SND.sfx("wrong");
   elDialog.className = "bad";
   // 보스전: 틀리면 보스가 바로 반격 (❤️ −1). 주사위는 점수(+5)만 걸림
@@ -1526,6 +1547,23 @@ function comboUp() {
 }
 
 // 보너스 문제 판정: 점수 없음. 맞히면 ❤️ +1 (최대 5), 틀려도 해설만 보고 진행
+// 부활 퀴즈 판정: 점수·주사위 없음. 결과만 돌려줌
+async function judgeRevive(correct, explain) {
+  const L = SCENARIO.bossLines;
+  SND.sfx(correct ? "heal" : "wrong");
+  elDialog.className = correct ? "ok" : "bad";
+  elDialog.innerHTML = `<div class="result-head ${correct ? "ok" : "bad"}">${escapeHtml(correct ? L.reviveOk : L.reviveBad)}</div><div class="explain">${fmt(explain)}</div>`;
+  await waitNext("다음 ▶", READ_DELAY);
+  return { correct, dice: 0 };
+}
+// 부활 퀴즈 문항: 앞에서 틀린 문항 중 하나 (이 장 우선, 방금 틀린 문항은 되도록 빼고)
+function pickReviveQ() {
+  const last = CUR_Q;
+  const pool = WRONG_Q.filter(w => w.q !== (last && last.q));
+  const here = pool.filter(w => w.ch === S.chapter);
+  const list = here.length ? here : pool.length ? pool : last ? [last] : [];
+  return list[Math.floor(Math.random() * list.length)] || null;
+}
 async function judgeBonus(correct, explain) {
   const L = SCENARIO.bossLines;
   let head;
