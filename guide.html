@@ -21,6 +21,24 @@ h2 { font-size: 28px; margin-bottom: 12px; }
 h3 { font-size: 20px; font-weight: 600; margin: 20px 0 8px; }
 .lead { margin: 8px 0 20px; color: var(--sub); }
 main { max-width: 880px; margin: 0 auto; padding: 8px 24px 64px; }
+/* 넓은 화면: 왼쪽 목차 + 오른쪽 본문 2단 */
+.layout { max-width: 1160px; margin: 0 auto; }
+.toc { display: none; }
+@media (min-width: 1080px) {
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 880px); gap: 40px; padding: 0 24px; justify-content: center; }
+  .layout main { margin: 0; padding: 8px 0 64px; }
+  .toc { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; align-self: start; margin-top: 40px; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+  .toc-h { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0 0 6px 10px; }
+  .toc a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--sub); text-decoration: none; font-size: 17px; line-height: 1.4; transition: background-color .15s, color .15s; }
+  .toc a:hover { background: #f1f5f9; color: var(--ink); }
+  .toc a.on { background: #e6eff6; color: var(--point); font-weight: 600; }
+  .toc .toc-play { margin-top: 10px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 12px; color: var(--point); font-weight: 600; }
+}
+section { scroll-margin-top: 16px; }
+/* 접는 칸 (리더보드 설정) */
+details.fold { margin-top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 20px; }
+details.fold > summary { cursor: pointer; font-weight: 600; color: var(--point); min-height: 32px; }
+details.fold[open] > summary { margin-bottom: 4px; }
 section { padding: 40px 0; border-bottom: 1px solid var(--line); }
 section:last-child { border-bottom: none; }
 p + p { margin-top: 8px; }
@@ -71,7 +89,7 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   h1 { font-size: 32px; }
 }
 @media print {
-  .hero, section:not(#print-me), footer { display: none; }
+  .hero, section:not(#print-me), footer, .toc { display: none; }
 }
 </style>
 </head>
@@ -84,6 +102,18 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   <a class="btn sub" href="#link">우리 반 링크 만들기</a>
 </div></div></header>
 
+<div class="layout">
+<nav class="toc" aria-label="목차">
+  <p class="toc-h">목차</p>
+  <a href="#updates">업데이트 내역</a>
+  <a href="#range">교육과정 범위</a>
+  <a href="#link">우리 반 링크 만들기</a>
+  <a href="#class">수업에서 쓰는 법</a>
+  <a href="#board">리더보드 (선택)</a>
+  <a href="#privacy">개인정보</a>
+  <a href="#about">사용 범위</a>
+  <a class="toc-play" href="index.html" target="_blank" rel="noopener">▶ 게임 열기</a>
+</nav>
 <main>
 
 <section id="updates">
@@ -178,7 +208,9 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
 
 <section id="board">
   <h2>리더보드 (선택)</h2>
-  <p>반별 순위표를 쓰려면 선생님 구글 계정에 시트 하나와 스크립트를 만듭니다. 15분쯤 걸리고 처음 한 번만 하면 됩니다. 학생 기록은 <b>선생님의 구글 시트에만</b> 저장됩니다.</p>
+  <p>반별 순위표를 쓰려면 선생님 구글 계정에 시트 하나와 스크립트를 만듭니다. 15분쯤 걸리고 처음 한 번만 하면 됩니다. 학생 기록은 <b>선생님의 구글 시트에만</b> 저장됩니다. 쓰지 않으면 이 부분은 건너뛰어도 됩니다.</p>
+  <details class="fold" id="board-fold">
+  <summary>설정 방법 펼치기</summary>
   <h3>1. 시트와 스크립트 만들기</h3>
   <ol>
     <li><a href="https://sheets.new" target="_blank" rel="noopener">새 구글 시트</a>를 만들고, 메뉴 <b>확장 프로그램 → Apps Script</b>를 엽니다.</li>
@@ -212,6 +244,7 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
     <tr><td>게임에서 "인터넷 연결이 안 돼"만 나옴</td><td>주소 끝이 <code>/exec</code>인지, 액세스 권한이 "모든 사용자"인지</td></tr>
     <tr><td>"모든 사용자" 항목이 없음</td><td>학교 구글 계정 정책으로 막혀 있습니다. 정보 담당 선생님께 문의하거나 개인 구글 계정으로 만드세요</td></tr>
   </table>
+  </details>
 </section>
 
 <section id="privacy">
@@ -230,9 +263,24 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
 </section>
 
 </main>
+</div>
 <footer>마을을 구하라 · 4학년 2학기 과학 복습 · CC BY-NC-SA 4.0 · 만든 사람: 고라니쌤</footer>
 
 <script>
+// 목차: 지금 읽는 칸 표시
+(() => {
+  const links = [...document.querySelectorAll(".toc a[href^='#']")];
+  const secs = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const mark = () => {
+    let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top < 160) cur = s;
+    links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + cur.id));
+  };
+  addEventListener("scroll", mark, { passive: true }); mark();
+})();
+// 리더보드로 가는 링크를 누르면 설정 방법을 펼쳐 둔다 (목차는 그대로 둠)
+document.querySelectorAll("main a[href='#board']").forEach(a => a.addEventListener("click", () => { document.getElementById("board-fold").open = true; }));
+
 // 업데이트 내역 숨기기/보이기 (선택은 이 기기에 기억)
 (() => {
   const btn = document.getElementById("upd-toggle"), body = document.getElementById("upd-body");
