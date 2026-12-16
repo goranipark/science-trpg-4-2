@@ -81,6 +81,8 @@ td.code { white-space: nowrap; color: var(--muted); font-variant-numeric: tabula
 #updates details { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; margin-top: 8px; }
 #updates summary { cursor: pointer; font-weight: 600; }
 #updates details ul { margin: 8px 0 4px 20px; }
+details.fold + details.fold { margin-top: 8px; }
+details.fold p { margin-top: 6px; }
 #updates .new { font-size: 14px; font-weight: 600; color: #fff; background: var(--point); border-radius: 8px; padding: 1px 8px; margin-left: 6px; }
 footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--muted); font-size: 16px; }
 @media (max-width: 720px) {
@@ -109,6 +111,7 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   <a href="#range">교육과정 범위</a>
   <a href="#link">우리 반 링크 만들기</a>
   <a href="#class">수업에서 쓰는 법</a>
+  <a href="#faq">자주 묻는 질문</a>
   <a href="#board">리더보드 (선택)</a>
   <a href="#privacy">개인정보</a>
   <a href="#about">사용 범위</a>
@@ -119,7 +122,8 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
 <section id="updates">
   <h2>업데이트 내역 <button class="btn sub toggle" id="upd-toggle" aria-expanded="true">숨기기</button></h2>
   <div id="upd-body">
-    <details open><summary>2026-12-15 <span class="new">최근</span></summary><ul><li>❤️가 다 떨어지면 <b>부활 퀴즈</b>: 앞에서 틀린 문제를 맞히면 그 자리에서 이어 감(−30점), 틀리면 그 장 처음부터</li><li>문제은행 검토 반영: 기체 발생 실험 문항을 성질·쓰임 문항으로, 너무 뻔한 오답 보기 교체</li></ul></details>
+    <details open><summary>2026-12-16 <span class="new">최근</span></summary><ul><li>안내 페이지에 <b>자주 묻는 질문</b>(정답 ★ 표시, 4단원 잠금)</li><li>안내 페이지: 왼쪽 목차, 리더보드 설정 접기, 업데이트 내역을 맨 위로</li></ul></details>
+    <details><summary>2026-12-15</summary><ul><li>❤️가 다 떨어지면 <b>부활 퀴즈</b>: 앞에서 틀린 문제를 맞히면 그 자리에서 이어 감(−30점), 틀리면 그 장 처음부터</li><li>문제은행 검토 반영: 기체 발생 실험 문항을 성질·쓰임 문항으로, 너무 뻔한 오답 보기 교체</li></ul></details>
     <details><summary>2026-12-14</summary><ul><li><b>문제은행</b>(83문항): 같은 칸이라도 학생마다 다른 문제</li><li>처음 화면 <b>🧑‍🏫 선생님</b> 창: 모든 반 1~5위, 기록 시트 열기</li><li>보스 반격·주사위 단계(틀릴수록 어려워짐)·3연속 정답 콤보</li><li>❤️ 0이면 그 장 처음부터(도전 모드는 맨 처음부터)</li><li>소리 켜기/끄기 버튼을 모든 화면에</li><li>처음 화면에 우리 반 1~5위</li><li>다른 길 탐사(42문항), 해설 읽기 시간, ⭐ 도전 모드</li><li>배경 음악·효과음</li></ul></details>
     <details><summary>2026-12-11</summary><ul><li>커뮤니티 공개: 반 링크 만들기, 마을 이름 바꾸기, 리더보드 없이 쓰기</li><li>제목 글꼴 함렛, 반 목록 변경 경고</li><li>보스·퐁·크리스털 그림, 화면 다듬기</li></ul></details>
   </div>
@@ -204,6 +208,18 @@ footer { max-width: 880px; margin: 0 auto; padding: 0 24px 48px; color: var(--mu
   </ol>
   <p style="margin-top:12px">학교 크롬북에서 처음 쓰기 전에 선생님 미리보기로 한 번 열어 보세요. 일부 학교는 글꼴 사이트(jsdelivr, Google Fonts)를 막아 두는데, 그래도 게임은 기본 글꼴로 그대로 됩니다.</p>
   <p style="margin-top:12px"><b>소리:</b> 배경 음악과 효과음이 나옵니다(장마다 다른 곡, 보스전, 주사위·타격음). 교실에서는 이어폰을 쓰게 하거나, 화면 오른쪽 위 🔊 버튼으로 끄면 됩니다. 끈 설정은 그 크롬북에 기억됩니다. 소리는 브라우저가 그 자리에서 만들어서 따로 받는 파일이 없습니다.</p>
+</section>
+
+<section id="faq">
+  <h2>자주 묻는 질문</h2>
+  <details class="fold" open>
+    <summary>정답이 ★로 보여요. 학생 화면에도 보이나요?</summary>
+    <p>아니요. ★는 <b>선생님 미리보기 링크</b>(반 링크 끝에 <code>&amp;debug=테스트 단어</code>)로 열었을 때만 보입니다. 학생 링크나 QR로 들어오면 보이지 않습니다. 테스트 단어는 링크에 알아볼 수 없는 값(해시)으로만 들어가서, 학생이 주소에 <code>debug=1</code> 같은 것을 붙여도 열리지 않습니다.</p>
+  </details>
+  <details class="fold" open>
+    <summary>지도에 단원이 세 개만 열려 있어요. 3개 단원만 푸나요?</summary>
+    <p>아니요, 4개 단원을 모두 풉니다. 1~3단원(밤하늘 언덕·생태 숲·기체 연구소)은 처음부터 원하는 순서로 갈 수 있고, 4단원 <b>바닷가 마을</b>(기후변화)은 🔒로 잠겨 있다가 크리스털 3개를 모으면 열립니다. 크리스털 4개를 모두 모아야 엔딩이 나옵니다.</p>
+  </details>
 </section>
 
 <section id="board">
